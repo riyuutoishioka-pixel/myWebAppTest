@@ -1,8 +1,8 @@
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{if(e.key==='F12'||(e.ctrlKey&&e.shiftKey&&'IJCijc'.includes(e.key))||(e.ctrlKey&&'UuSs'.includes(e.key)))e.preventDefault();});
 
-const U_KEY='todo_sec_users_v1',DEF=['仕事','個人','勉強','買い物','その他'],IDLE_MS=30*60*1000;
-let users={},curUser=null,cryptoKey=null,authMode='login',todos=[],cats=[...DEF],st='all',cat='all',ed=null,idleTimer=null;
+const U_KEY='todo_sec_users_v1',DEF=['仕事','個人','勉強','買い物','その他'],IDLE_MS=30*60*1000,ADMIN_PASS='admin1234';
+let users={},curUser=null,cryptoKey=null,isAdmin=false,authMode='login',todos=[],cats=[...DEF],st='all',cat='all',ed=null,idleTimer=null;
 try{users=JSON.parse(localStorage.getItem(U_KEY)||'{}');}catch(e){}
 const $=id=>document.getElementById(id),on=(id,ev,fn)=>{if($(id))$(id).addEventListener(ev,fn);};
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
@@ -11,8 +11,8 @@ const s2b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 
 function resetIdleTimer(){
   if(idleTimer)clearTimeout(idleTimer);
-  if(curUser&&cryptoKey){
-    idleTimer=setTimeout(()=>{curUser=null;cryptoKey=null;todos=[];switchScreen();if($('auth-msg'))$('auth-msg').textContent='30分間操作がなかったため自動ログアウトしました';},IDLE_MS);
+  if((curUser&&cryptoKey)||isAdmin){
+    idleTimer=setTimeout(()=>{curUser=null;cryptoKey=null;isAdmin=false;todos=[];switchScreen();if($('auth-msg'))$('auth-msg').textContent='30分間操作がなかったため自動ログアウトしました';},IDLE_MS);
   }
 }
 async function sha256(str){
@@ -41,35 +41,28 @@ async function save(){
 async function loadUserData(u){
   try{
     const raw=localStorage.getItem('sec_data_'+u);
-    if(raw){
-      const d=await decryptObj(raw);
-      todos=Array.isArray(d.todos)?d.todos:[];
-      cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];
-    }else if(!localStorage.getItem('legacy_migrated')){
-      const keys=['todos_u_'+u,'myTodos_permanent','myTodosV6','myTodosV5','myTodosV4','myTodosV3','myTodosV2','myTodos'];
-      for(let i=0;i<keys.length;i++){
-        const val=JSON.parse(localStorage.getItem(keys[i])||'null');
-        if(Array.isArray(val)&&val.length>0){todos=val;break;}
-      }
-      const cKeys=['cats_u_'+u,'myCats_permanent','myCatsV6','myCatsV5'];
-      for(let j=0;j<cKeys.length;j++){
-        const cVal=JSON.parse(localStorage.getItem(cKeys[j])||'null');
-        if(Array.isArray(cVal)&&cVal.length>0){cats=cVal;break;}
-      }
-      localStorage.setItem('legacy_migrated','1');
-    }else{
-      todos=[];cats=[...DEF];
-    }
+    if(raw){const d=await decryptObj(raw);todos=Array.isArray(d.todos)?d.todos:[];cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];}
+    else{todos=[];cats=[...DEF];}
   }catch(e){todos=[];cats=[...DEF];}
   await save();
 }
-
+function renderAdmin(){
+  const list=$('admin-user-list'),names=Object.keys(users);
+  if(!names.length){list.innerHTML='<li class="empty">登録されているアカウントはありません</li>';return;}
+  list.innerHTML=names.map(u=>`<li class="admin-item"><span><strong>${esc(u)}</strong></span><button type="button" class="tool-btn danger" data-del-user="${esc(u)}">アカウント削除</button></li>`).join('');
+}
 function switchScreen(){
-  if(curUser&&cryptoKey){$('auth-view').classList.add('hidden');$('app-view').classList.remove('hidden');$('current-user-name').textContent=curUser;resetIdleTimer();}
-  else{if(idleTimer)clearTimeout(idleTimer);curUser=null;cryptoKey=null;todos=[];$('auth-view').classList.remove('hidden');$('app-view').classList.add('hidden');}
+  $('auth-view').classList.add('hidden');$('app-view').classList.add('hidden');$('admin-view').classList.add('hidden');
+  if(isAdmin){$('admin-view').classList.remove('hidden');renderAdmin();resetIdleTimer();}
+  else if(curUser&&cryptoKey){$('app-view').classList.remove('hidden');$('current-user-name').textContent=curUser;resetIdleTimer();}
+  else{if(idleTimer)clearTimeout(idleTimer);curUser=null;cryptoKey=null;isAdmin=false;todos=[];$('auth-view').classList.remove('hidden');}
 }
 async function handleAuth(){
   const u=$('auth-user').value.trim(),p=$('auth-pass').value;$('auth-msg').textContent='';
+  if(authMode==='admin'){
+    if(p!==ADMIN_PASS){$('auth-msg').textContent='管理者パスワードが違います';return;}
+    isAdmin=true;$('auth-pass').value='';switchScreen();return;
+  }
   if(!u||!p){$('auth-msg').textContent='ユーザーIDとパスワードを入力してください';return;}
   $('auth-submit').disabled=true;
   try{
@@ -85,6 +78,7 @@ async function handleAuth(){
   }catch(e){$('auth-msg').textContent='認証エラーが発生しました';}
   $('auth-submit').disabled=false;
 }
+
 function renderCats(){
   if($('category-input')){const p=$('category-input').value;$('category-input').innerHTML=cats.map(c=>`<option value="${esc(c)}">カテゴリ: ${esc(c)}</option>`).join('');if(cats.includes(p))$('category-input').value=p;}
   if($('cat-tabs'))$('cat-tabs').innerHTML=[`<button type="button" class="filter-btn ${cat==='all'?'active':''}" data-cat="all">全カテゴリ</button>`,...cats.map(c=>`<button type="button" class="filter-btn ${cat===c?'active':''}" data-cat="${esc(c)}">${esc(c)}</button>`)].join('');
@@ -109,13 +103,24 @@ function render(){
     return`<li class="todo-item ${t.done?'done':''}"><div class="todo-main-row"><div class="todo-left"><input type="checkbox" data-role="mc" data-id="${t.id}" ${t.done?'checked':''}><div class="todo-info"><span class="todo-text">${esc(t.text)}</span>${t.memo?`<div class="todo-memo">${esc(t.memo)}</div>`:''}<div class="meta"><span class="cat-tag">${esc(t.category||'その他')}</span><span class="tag ${t.priority}">優先度: ${pl[t.priority]}</span>${t.dueDate?`<span class="${ov?'overdue':''}">期限: ${t.dueDate}${ov?'（期限切れ）':''}</span>`:''}${subs.length?`<span>サブタスク: ${subs.filter(s=>s.done).length}/${subs.length}</span>`:''}</div></div></div><div class="actions"><button type="button" class="edit-btn" data-act="edit" data-id="${t.id}">編集</button><button type="button" class="del-btn" data-act="del" data-id="${t.id}">×</button></div></div><div class="subtasks-box">${subs.map(s=>`<div class="subtask-item"><label class="subtask-left"><input type="checkbox" data-role="sc" data-tid="${t.id}" data-sid="${s.id}" ${s.done?'checked':''}><span class="${s.done?'subtask-done':''}">${esc(s.text)}</span></label><button type="button" class="sub-del-btn" data-act="dsub" data-tid="${t.id}" data-sid="${s.id}">×</button></div>`).join('')}<div class="subtask-add-row"><input type="text" class="subtask-input" id="si-${t.id}" data-tid="${t.id}" placeholder="サブタスクを追加..."><button type="button" class="subtask-add-btn" data-act="asub" data-id="${t.id}">＋追加</button></div></div></li>`;
   }).join('');
 }
+function setAuthTab(mode){
+  authMode=mode;$('auth-msg').textContent='';
+  ['tab-login','tab-signup','tab-admin'].forEach(id=>$(id).classList.remove('active'));
+  $('tab-'+mode).classList.add('active');
+  $('auth-user').classList.toggle('hidden',mode==='admin');
+  $('auth-pass').placeholder=mode==='admin'?'管理者パスワード（初期値: admin1234）':'パスワード';
+  $('auth-submit').textContent=mode==='login'?'ログイン':mode==='signup'?'新規登録して開始':'管理者ログイン';
+}
 function boot(){
   switchScreen();
   ['click','keydown','touchstart','scroll'].forEach(ev=>document.addEventListener(ev,resetIdleTimer,{passive:true}));
-  on('tab-login','click',()=>{authMode='login';$('tab-login').classList.add('active');$('tab-signup').classList.remove('active');$('auth-submit').textContent='ログイン';$('auth-msg').textContent='';});
-  on('tab-signup','click',()=>{authMode='signup';$('tab-signup').classList.add('active');$('tab-login').classList.remove('active');$('auth-submit').textContent='新規登録して開始';$('auth-msg').textContent='';});
+  on('tab-login','click',()=>setAuthTab('login'));
+  on('tab-signup','click',()=>setAuthTab('signup'));
+  on('tab-admin','click',()=>setAuthTab('admin'));
   on('auth-submit','click',handleAuth);
   on('auth-pass','keydown',e=>{if(e.key==='Enter')handleAuth();});
+  on('admin-logout-btn','click',()=>{isAdmin=false;switchScreen();});
+  on('admin-user-list','click',e=>{const u=e.target.dataset.delUser;if(u&&confirm(`ユーザー「${u}」と全データを完全に削除しますか？`)){delete users[u];localStorage.setItem(U_KEY,JSON.stringify(users));localStorage.removeItem('sec_data_'+u);renderAdmin();}});
   on('logout-btn','click',()=>{curUser=null;cryptoKey=null;switchScreen();});
   on('add-btn','click',addTodo);
   on('task-input','keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTodo();}});
