@@ -45,8 +45,7 @@ async function loadUserData(u){
       const d=await decryptObj(raw);
       todos=Array.isArray(d.todos)?d.todos:[];
       cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];
-    }
-    if(!todos.length){
+    }else if(!localStorage.getItem('legacy_migrated')){
       const keys=['todos_u_'+u,'myTodos_permanent','myTodosV6','myTodosV5','myTodosV4','myTodosV3','myTodosV2','myTodos'];
       for(let i=0;i<keys.length;i++){
         const val=JSON.parse(localStorage.getItem(keys[i])||'null');
@@ -57,6 +56,9 @@ async function loadUserData(u){
         const cVal=JSON.parse(localStorage.getItem(cKeys[j])||'null');
         if(Array.isArray(cVal)&&cVal.length>0){cats=cVal;break;}
       }
+      localStorage.setItem('legacy_migrated','1');
+    }else{
+      todos=[];cats=[...DEF];
     }
   }catch(e){todos=[];cats=[...DEF];}
   await save();
