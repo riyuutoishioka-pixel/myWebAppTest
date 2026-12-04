@@ -41,15 +41,27 @@ async function save(){
 async function loadUserData(u){
   try{
     const raw=localStorage.getItem('sec_data_'+u);
-    if(raw){const d=await decryptObj(raw);todos=Array.isArray(d.todos)?d.todos:[];cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];}
-    else{
-      const oldT=JSON.parse(localStorage.getItem('todos_u_'+u)||'null')||JSON.parse(localStorage.getItem('myTodos_permanent')||'[]');
-      const oldC=JSON.parse(localStorage.getItem('cats_u_'+u)||'null')||JSON.parse(localStorage.getItem('myCats_permanent')||'null');
-      todos=Array.isArray(oldT)?oldT:[];cats=Array.isArray(oldC)&&oldC.length?oldC:[...DEF];
+    if(raw){
+      const d=await decryptObj(raw);
+      todos=Array.isArray(d.todos)?d.todos:[];
+      cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];
+    }
+    if(!todos.length){
+      const keys=['todos_u_'+u,'myTodos_permanent','myTodosV6','myTodosV5','myTodosV4','myTodosV3','myTodosV2','myTodos'];
+      for(let i=0;i<keys.length;i++){
+        const val=JSON.parse(localStorage.getItem(keys[i])||'null');
+        if(Array.isArray(val)&&val.length>0){todos=val;break;}
+      }
+      const cKeys=['cats_u_'+u,'myCats_permanent','myCatsV6','myCatsV5'];
+      for(let j=0;j<cKeys.length;j++){
+        const cVal=JSON.parse(localStorage.getItem(cKeys[j])||'null');
+        if(Array.isArray(cVal)&&cVal.length>0){cats=cVal;break;}
+      }
     }
   }catch(e){todos=[];cats=[...DEF];}
   await save();
 }
+
 function switchScreen(){
   if(curUser&&cryptoKey){$('auth-view').classList.add('hidden');$('app-view').classList.remove('hidden');$('current-user-name').textContent=curUser;resetIdleTimer();}
   else{if(idleTimer)clearTimeout(idleTimer);curUser=null;cryptoKey=null;todos=[];$('auth-view').classList.remove('hidden');$('app-view').classList.add('hidden');}
