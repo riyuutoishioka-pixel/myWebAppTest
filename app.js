@@ -12,14 +12,9 @@ const s2b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 function resetIdleTimer(){
   if(idleTimer)clearTimeout(idleTimer);
   if(curUser&&cryptoKey){
-    idleTimer=setTimeout(()=>{
-      curUser=null;cryptoKey=null;todos=[];
-      switchScreen();
-      if($('auth-msg'))$('auth-msg').textContent='30分間操作がなかったため自動ログアウトしました';
-    },IDLE_MS);
+    idleTimer=setTimeout(()=>{curUser=null;cryptoKey=null;todos=[];switchScreen();if($('auth-msg'))$('auth-msg').textContent='30分間操作がなかったため自動ログアウトしました';},IDLE_MS);
   }
 }
-
 async function sha256(str){
   const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str+'_secSalt2026'));
   return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -38,48 +33,30 @@ async function decryptObj(str){
   const dec=await crypto.subtle.decrypt({name:'AES-GCM',iv:s2b(p.iv)},cryptoKey,s2b(p.d));
   return JSON.parse(new TextDecoder().decode(dec));
 }
-
 async function save(){
   if(!curUser||!cryptoKey)return;
-  try{
-    const cipher=await encryptObj({todos,cats});
-    localStorage.setItem('sec_data_'+curUser,cipher);
-  }catch(e){}
+  try{localStorage.setItem('sec_data_'+curUser,await encryptObj({todos,cats}));}catch(e){}
   renderCats();render();
 }
 async function loadUserData(u){
   try{
     const raw=localStorage.getItem('sec_data_'+u);
-    if(raw){
-      const d=await decryptObj(raw);
-      todos=Array.isArray(d.todos)?d.todos:[];
-      cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];
-    }else{
+    if(raw){const d=await decryptObj(raw);todos=Array.isArray(d.todos)?d.todos:[];cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];}
+    else{
       const oldT=JSON.parse(localStorage.getItem('todos_u_'+u)||'null')||JSON.parse(localStorage.getItem('myTodos_permanent')||'[]');
       const oldC=JSON.parse(localStorage.getItem('cats_u_'+u)||'null')||JSON.parse(localStorage.getItem('myCats_permanent')||'null');
-      todos=Array.isArray(oldT)?oldT:[];
-      cats=Array.isArray(oldC)&&oldC.length?oldC:[...DEF];
-      localStorage.removeItem('todos_u_'+u);localStorage.removeItem('cats_u_'+u);
+      todos=Array.isArray(oldT)?oldT:[];cats=Array.isArray(oldC)&&oldC.length?oldC:[...DEF];
     }
   }catch(e){todos=[];cats=[...DEF];}
   await save();
 }
 function switchScreen(){
-  if(curUser&&cryptoKey){
-    $('auth-view').classList.add('hidden');$('app-view').classList.remove('hidden');
-    $('current-user-name').textContent=curUser;
-    resetIdleTimer();
-  }else{
-    if(idleTimer)clearTimeout(idleTimer);
-    curUser=null;cryptoKey=null;todos=[];
-    $('auth-view').classList.remove('hidden');$('app-view').classList.add('hidden');
-  }
+  if(curUser&&cryptoKey){$('auth-view').classList.add('hidden');$('app-view').classList.remove('hidden');$('current-user-name').textContent=curUser;resetIdleTimer();}
+  else{if(idleTimer)clearTimeout(idleTimer);curUser=null;cryptoKey=null;todos=[];$('auth-view').classList.remove('hidden');$('app-view').classList.add('hidden');}
 }
 async function handleAuth(){
-  const u=$('auth-user').value.trim(),p=$('auth-pass').value;
-  $('auth-msg').textContent='';
+  const u=$('auth-user').value.trim(),p=$('auth-pass').value;$('auth-msg').textContent='';
   if(!u||!p){$('auth-msg').textContent='ユーザーIDとパスワードを入力してください';return;}
-  if(!window.crypto||!crypto.subtle){$('auth-msg').textContent='HTTPS環境で開いてください';return;}
   $('auth-submit').disabled=true;
   try{
     const h=await sha256(u+':'+p);
@@ -89,11 +66,8 @@ async function handleAuth(){
     }else{
       if(!users[u]||users[u]!==h){$('auth-msg').textContent='IDまたはパスワードが違います';$('auth-submit').disabled=false;return;}
     }
-    cryptoKey=await deriveKey(p,'salt_'+u);
-    curUser=u;
-    $('auth-user').value='';$('auth-pass').value='';
-    switchScreen();
-    await loadUserData(u);
+    cryptoKey=await deriveKey(p,'salt_'+u);curUser=u;$('auth-user').value='';$('auth-pass').value='';
+    switchScreen();await loadUserData(u);
   }catch(e){$('auth-msg').textContent='認証エラーが発生しました';}
   $('auth-submit').disabled=false;
 }
@@ -121,7 +95,7 @@ function render(){
     return`<li class="todo-item ${t.done?'done':''}"><div class="todo-main-row"><div class="todo-left"><input type="checkbox" data-role="mc" data-id="${t.id}" ${t.done?'checked':''}><div class="todo-info"><span class="todo-text">${esc(t.text)}</span>${t.memo?`<div class="todo-memo">${esc(t.memo)}</div>`:''}<div class="meta"><span class="cat-tag">${esc(t.category||'その他')}</span><span class="tag ${t.priority}">優先度: ${pl[t.priority]}</span>${t.dueDate?`<span class="${ov?'overdue':''}">期限: ${t.dueDate}${ov?'（期限切れ）':''}</span>`:''}${subs.length?`<span>サブタスク: ${subs.filter(s=>s.done).length}/${subs.length}</span>`:''}</div></div></div><div class="actions"><button type="button" class="edit-btn" data-act="edit" data-id="${t.id}">編集</button><button type="button" class="del-btn" data-act="del" data-id="${t.id}">×</button></div></div><div class="subtasks-box">${subs.map(s=>`<div class="subtask-item"><label class="subtask-left"><input type="checkbox" data-role="sc" data-tid="${t.id}" data-sid="${s.id}" ${s.done?'checked':''}><span class="${s.done?'subtask-done':''}">${esc(s.text)}</span></label><button type="button" class="sub-del-btn" data-act="dsub" data-tid="${t.id}" data-sid="${s.id}">×</button></div>`).join('')}<div class="subtask-add-row"><input type="text" class="subtask-input" id="si-${t.id}" data-tid="${t.id}" placeholder="サブタスクを追加..."><button type="button" class="subtask-add-btn" data-act="asub" data-id="${t.id}">＋追加</button></div></div></li>`;
   }).join('');
 }
-document.addEventListener('DOMContentLoaded',()=>{
+function boot(){
   switchScreen();
   ['click','keydown','touchstart','scroll'].forEach(ev=>document.addEventListener(ev,resetIdleTimer,{passive:true}));
   on('tab-login','click',()=>{authMode='login';$('tab-login').classList.add('active');$('tab-signup').classList.remove('active');$('auth-submit').textContent='ログイン';$('auth-msg').textContent='';});
@@ -133,27 +107,28 @@ document.addEventListener('DOMContentLoaded',()=>{
   on('task-input','keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTodo();}});
   on('toggle-cat-btn','click',()=>$('custom-cat-box')?.classList.toggle('open'));
   on('add-cat-btn','click',()=>{const n=$('new-cat-input')?.value.trim();if(n&&!cats.includes(n)){cats.push(n);save();if($('category-input'))$('category-input').value=n;}if($('new-cat-input'))$('new-cat-input').value='';});
-on('del-cat-btn','click',()=>{const t=$('category-input')?.value;if(t&&cats.length>1){cats=cats.filter(c=>c!==t);if(cat===t)cat='all';save();}});
-on('export-btn','click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({user:curUser,categories:cats,todos},null,2)],{type:'application/json'}));a.download=todo-${curUser}-${new Date().toISOString().split('T')[0]}.json;a.click();});
-on('import-btn','click',()=>$('import-file')?.click());
-on('import-file','change',e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(Array.isArray(d.todos)){todos=d.todos;if(Array.isArray(d.categories)&&d.categories.length)cats=d.categories;cat='all';st='all';save();alert('復元完了');}}catch(err){alert('読込失敗');}};r.readAsText(f);e.target.value='';});
-on('clear-done-btn','click',()=>{const c=todos.filter(t=>t.done).length;if(c&&confirm(完了済み${c}件を削除しますか？)){todos=todos.filter(t=>!t.done);save();}});
-on('search-input','input',render);on('sort-select','change',render);
-on('status-tabs','click',e=>{const v=e.target.dataset.status;if(!v)return;st=v;document.querySelectorAll('#status-tabs .filter-btn').forEach(b=>b.classList.remove('active'));e.target.classList.add('active');render();});
-on('cat-tabs','click',e=>{const v=e.target.dataset.cat;if(!v)return;cat=v;renderCats();render();});
-on('todo-list','click',e=>{
-const act=e.target.dataset.act,id=Number(e.target.dataset.id);if(!act)return;
-if(act==='del'){todos=todos.filter(t=>t.id!==id);save();}
-else if(act==='edit'){ed=id;render();}
-else if(act==='cancel'){ed=null;render();}
-else if(act==='save'){const nt=$('et-'+id)?.value.trim();if(!nt)return;const t=todos.find(x=>x.id===id);if(t){t.text=nt;t.memo=$('em-'+id)?.value.trim()||'';t.category=$('ec-'+id)?.value||t.category;t.priority=$('ep-'+id)?.value||t.priority;t.dueDate=$('ed-'+id)?.value||'';}ed=null;save();}
-else if(act==='asub'){const v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}
-else if(act==='dsub'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),sid=Number(e.target.dataset.sid);if(t&&t.subtasks){t.subtasks=t.subtasks.filter(s=>s.id!==sid);save();}}
-});
-on('todo-list','keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('subtask-input')){e.preventDefault();const id=Number(e.target.dataset.tid),v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}});
-on('todo-list','change',e=>{
-const r=e.target.dataset.role;
-if(r==='mc'){const t=todos.find(x=>x.id===Number(e.target.dataset.id));if(t){t.done=e.target.checked;save();}}
-else if(r==='sc'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),s=t?.subtasks?.find(x=>x.id===Number(e.target.dataset.sid));if(s){s.done=e.target.checked;save();}}
-});
-});
+  on('del-cat-btn','click',()=>{const t=$('category-input')?.value;if(t&&cats.length>1){cats=cats.filter(c=>c!==t);if(cat===t)cat='all';save();}});
+  on('export-btn','click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({user:curUser,categories:cats,todos},null,2)],{type:'application/json'}));a.download=`todo-${curUser}-${new Date().toISOString().split('T')[0]}.json`;a.click();});
+  on('import-btn','click',()=>$('import-file')?.click());
+  on('import-file','change',e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(Array.isArray(d.todos)){todos=d.todos;if(Array.isArray(d.categories)&&d.categories.length)cats=d.categories;cat='all';st='all';save();alert('復元完了');}}catch(err){alert('読込失敗');}};r.readAsText(f);e.target.value='';});
+  on('clear-done-btn','click',()=>{const c=todos.filter(t=>t.done).length;if(c&&confirm(`完了済み${c}件を削除しますか？`)){todos=todos.filter(t=>!t.done);save();}});
+  on('search-input','input',render);on('sort-select','change',render);
+  on('status-tabs','click',e=>{const v=e.target.dataset.status;if(!v)return;st=v;document.querySelectorAll('#status-tabs .filter-btn').forEach(b=>b.classList.remove('active'));e.target.classList.add('active');render();});
+  on('cat-tabs','click',e=>{const v=e.target.dataset.cat;if(!v)return;cat=v;renderCats();render();});
+  on('todo-list','click',e=>{
+    const act=e.target.dataset.act,id=Number(e.target.dataset.id);if(!act)return;
+    if(act==='del'){todos=todos.filter(t=>t.id!==id);save();}
+    else if(act==='edit'){ed=id;render();}
+    else if(act==='cancel'){ed=null;render();}
+    else if(act==='save'){const nt=$('et-'+id)?.value.trim();if(!nt)return;const t=todos.find(x=>x.id===id);if(t){t.text=nt;t.memo=$('em-'+id)?.value.trim()||'';t.category=$('ec-'+id)?.value||t.category;t.priority=$('ep-'+id)?.value||t.priority;t.dueDate=$('ed-'+id)?.value||'';}ed=null;save();}
+    else if(act==='asub'){const v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}
+    else if(act==='dsub'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),sid=Number(e.target.dataset.sid);if(t&&t.subtasks){t.subtasks=t.subtasks.filter(s=>s.id!==sid);save();}}
+  });
+  on('todo-list','keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('subtask-input')){e.preventDefault();const id=Number(e.target.dataset.tid),v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}});
+  on('todo-list','change',e=>{
+    const r=e.target.dataset.role;
+    if(r==='mc'){const t=todos.find(x=>x.id===Number(e.target.dataset.id));if(t){t.done=e.target.checked;save();}}
+    else if(r==='sc'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),s=t?.subtasks?.find(x=>x.id===Number(e.target.dataset.sid));if(s){s.done=e.target.checked;save();}}
+  });
+}
+if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',boot);}else{boot();}
