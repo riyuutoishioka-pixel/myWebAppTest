@@ -7,14 +7,12 @@ var DEFAULT_CATS = ['仕事', '個人', '勉強', '買い物', 'その他'];
 var todos = [];
 var categories = DEFAULT_CATS.slice();
 
-// データの読み込み＆過去バージョンの自動引き継ぎ
 (function initStorage() {
   try {
     var savedTodos = localStorage.getItem(STORAGE_KEY_TODOS);
     if (savedTodos) {
       todos = JSON.parse(savedTodos);
     } else {
-      // 固定キーがまだ空の場合、過去バージョンのデータから自動移行
       for (var i = 0; i < LEGACY_TODO_KEYS.length; i++) {
         var oldData = localStorage.getItem(LEGACY_TODO_KEYS[i]);
         if (oldData) {
@@ -51,6 +49,11 @@ var currentStatus = 'all';
 var currentCat = 'all';
 var editingId = null;
 
+function on(id, event, handler) {
+  var el = document.getElementById(id);
+  if (el) el.addEventListener(event, handler);
+}
+
 function saveAll() {
   try {
     localStorage.setItem(STORAGE_KEY_TODOS, JSON.stringify(todos));
@@ -68,61 +71,73 @@ function escapeHtml(str) {
 
 function renderCategories() {
   var selectEl = document.getElementById('category-input');
-  var prevVal = selectEl.value;
-  selectEl.innerHTML = categories.map(function(c) {
-    return '<option value="' + escapeHtml(c) + '">カテゴリ: ' + escapeHtml(c) + '</option>';
-  }).join('');
-  if (categories.indexOf(prevVal) !== -1) {
-    selectEl.value = prevVal;
+  if (selectEl) {
+    var prevVal = selectEl.value;
+    selectEl.innerHTML = categories.map(function(c) {
+      return '<option value="' + escapeHtml(c) + '">カテゴリ: ' + escapeHtml(c) + '</option>';
+    }).join('');
+    if (categories.indexOf(prevVal) !== -1) {
+      selectEl.value = prevVal;
+    }
   }
 
   var tabsEl = document.getElementById('cat-tabs');
-  var html = '<button type="button" class="filter-btn ' + (currentCat === 'all' ? 'active' : '') + '" data-cat="all">全カテゴリ</button>';
-  for (var i = 0; i < categories.length; i++) {
-    var c = categories[i];
-    html += '<button type="button" class="filter-btn ' + (currentCat === c ? 'active' : '') + '" data-cat="' + escapeHtml(c) + '">' + escapeHtml(c) + '</button>';
+  if (tabsEl) {
+    var html = '<button type="button" class="filter-btn ' + (currentCat === 'all' ? 'active' : '') + '" data-cat="all">全カテゴリ</button>';
+    for (var i = 0; i < categories.length; i++) {
+      var c = categories[i];
+      html += '<button type="button" class="filter-btn ' + (currentCat === c ? 'active' : '') + '" data-cat="' + escapeHtml(c) + '">' + escapeHtml(c) + '</button>';
+    }
+    tabsEl.innerHTML = html;
   }
-  tabsEl.innerHTML = html;
 }
 
 function addTodo() {
   var input = document.getElementById('task-input');
-  var memoEl = document.getElementById('memo-input');
+  if (!input) return;
   var text = input.value.trim();
   if (!text) return;
+
+  var memoEl = document.getElementById('memo-input');
+  var catEl = document.getElementById('category-input');
+  var prioEl = document.getElementById('priority-input');
+  var dateEl = document.getElementById('date-input');
 
   todos.unshift({
     id: Date.now(),
     text: text,
     memo: memoEl ? memoEl.value.trim() : '',
-    category: document.getElementById('category-input').value || 'その他',
-    priority: document.getElementById('priority-input').value,
-    dueDate: document.getElementById('date-input').value,
+    category: catEl ? catEl.value : 'その他',
+    priority: prioEl ? prioEl.value : 'mid',
+    dueDate: dateEl ? dateEl.value : '',
     done: false,
     subtasks: []
   });
 
   input.value = '';
   if (memoEl) memoEl.value = '';
-  document.getElementById('date-input').value = '';
+  if (dateEl) dateEl.value = '';
   saveAll();
 }
 
 function addCategory() {
   var input = document.getElementById('new-cat-input');
+  if (!input) return;
   var name = input.value.trim();
   if (!name) return;
   if (categories.indexOf(name) === -1) {
     categories.push(name);
     saveAll();
-    document.getElementById('category-input').value = name;
+    var selectEl = document.getElementById('category-input');
+    if (selectEl) selectEl.value = name;
   }
   input.value = '';
 }
 
 function deleteSelectedCategory() {
-  var target = document.getElementById('category-input').value;
-  if (categories.length <= 1) return;
+  var selectEl = document.getElementById('category-input');
+  if (!selectEl || categories.length <= 1) return;
+  var target = selectEl.value;
   categories = categories.filter(function(c) { return c !== target; });
   if (currentCat === target) currentCat = 'all';
   saveAll();
@@ -130,20 +145,22 @@ function deleteSelectedCategory() {
 
 function saveEdit(id) {
   var textEl = document.getElementById('edit-text-' + id);
+  if (!textEl) return;
+  var newText = textEl.value.trim();
+  if (!newText) return;
+
   var memoEl = document.getElementById('edit-memo-' + id);
   var catEl = document.getElementById('edit-cat-' + id);
   var prioEl = document.getElementById('edit-prio-' + id);
   var dateEl = document.getElementById('edit-date-' + id);
-  var newText = textEl.value.trim();
-  if (!newText) return;
 
   for (var i = 0; i < todos.length; i++) {
     if (todos[i].id === id) {
       todos[i].text = newText;
-      todos[i].memo = memoEl ? memoEl.value.trim() : '';
-      todos[i].category = catEl.value;
-      todos[i].priority = prioEl.value;
-      todos[i].dueDate = dateEl.value;
+      if (memoEl) todos[i].memo = memoEl.value.trim();
+      if (catEl) todos[i].category = catEl.value;
+      if (prioEl) todos[i].priority = prioEl.value;
+      if (dateEl) todos[i].dueDate = dateEl.value;
       break;
     }
   }
@@ -209,11 +226,17 @@ function importBackup(file) {
 
 function render() {
   var listEl = document.getElementById('todo-list');
-  var keyword = document.getElementById('search-input').value.trim().toLowerCase();
-  var sortBy = document.getElementById('sort-select').value;
+  if (!listEl) return;
+
+  var searchEl = document.getElementById('search-input');
+  var sortEl = document.getElementById('sort-select');
+  var countEl = document.getElementById('count-badge');
+
+  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : '';
+  var sortBy = sortEl ? sortEl.value : 'newest';
 
   var remaining = todos.filter(function(t) { return !t.done; }).length;
-  document.getElementById('count-badge').textContent = '残り ' + remaining + ' 件';
+  if (countEl) countEl.textContent = '残り ' + remaining + ' 件';
 
   var filtered = todos.filter(function(t) {
     if (currentStatus === 'active' && t.done) return false;
@@ -275,16 +298,15 @@ function render() {
     var subs = t.subtasks || [];
     var subHtml = subs.map(function(s) {
       return '<div class="subtask-item">' +
-        '<label class="subtask-left">' +
-          '<input type="checkbox" data-role="sub-check" data-todo-id="' + t.id + '" data-sub-id="' + s.id + '" ' + (s.done ? 'checked' : '') + '>' +
-          '<span class="' + (s.done ? 'subtask-done' : '') + '">' + escapeHtml(s.text) + '</span>' +
-        '</label>' +
-        '<button type="button" class="sub-del-btn" data-action="del-sub" data-todo-id="' + t.id + '" data-sub-id="' + s.id + '">×</button>' +
-      '</div>';
-    }).join('');
-
-    return '<li class="todo-item ' + (t.done ? 'done' : '') + '">' +
-      '<div class="todo-main-row">' +
+'' +
+'<input type="checkbox" data-role="sub-check" data-todo-id="' + t.id + '" data-sub-id="' + s.id + '" ' + (s.done ? 'checked' : '') + '>' +
+'' + escapeHtml(s.text) + '' +
+'' +
+'×' +
+'';
+}).join('');
+return '' +
+'' +
 '' +
 '<input type="checkbox" data-role="main-check" data-id="' + t.id + '" ' + (t.done ? 'checked' : '') + '>' +
 '' +
@@ -316,26 +338,28 @@ subHtml +
 document.addEventListener('DOMContentLoaded', function() {
 renderCategories();
 render();
-document.getElementById('add-btn').addEventListener('click', addTodo);
-document.getElementById('task-input').addEventListener('keydown', function(e) {
+on('add-btn', 'click', addTodo);
+on('task-input', 'keydown', function(e) {
 if (e.key === 'Enter') { e.preventDefault(); addTodo(); }
 });
-document.getElementById('toggle-cat-btn').addEventListener('click', function() {
-document.getElementById('custom-cat-box').classList.toggle('open');
+on('toggle-cat-btn', 'click', function() {
+var box = document.getElementById('custom-cat-box');
+if (box) box.classList.toggle('open');
 });
-document.getElementById('add-cat-btn').addEventListener('click', addCategory);
-document.getElementById('del-cat-btn').addEventListener('click', deleteSelectedCategory);
-document.getElementById('export-btn').addEventListener('click', exportBackup);
-document.getElementById('import-btn').addEventListener('click', function() {
-document.getElementById('import-file').click();
+on('add-cat-btn', 'click', addCategory);
+on('del-cat-btn', 'click', deleteSelectedCategory);
+on('export-btn', 'click', exportBackup);
+on('import-btn', 'click', function() {
+var fileEl = document.getElementById('import-file');
+if (fileEl) fileEl.click();
 });
-document.getElementById('import-file').addEventListener('change', function(e) {
+on('import-file', 'change', function(e) {
 if (e.target.files && e.target.files[0]) {
 importBackup(e.target.files[0]);
 e.target.value = '';
 }
 });
-document.getElementById('clear-done-btn').addEventListener('click', function() {
+on('clear-done-btn', 'click', function() {
 var doneCount = todos.filter(function(t) { return t.done; }).length;
 if (doneCount === 0) return;
 if (confirm('完了済みのタスク（' + doneCount + '件）をすべて削除しますか？')) {
@@ -343,9 +367,9 @@ todos = todos.filter(function(t) { return !t.done; });
 saveAll();
 }
 });
-document.getElementById('search-input').addEventListener('input', render);
-document.getElementById('sort-select').addEventListener('change', render);
-document.getElementById('status-tabs').addEventListener('click', function(e) {
+on('search-input', 'input', render);
+on('sort-select', 'change', render);
+on('status-tabs', 'click', function(e) {
 var val = e.target.getAttribute('data-status');
 if (!val) return;
 currentStatus = val;
@@ -354,14 +378,14 @@ for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
 e.target.classList.add('active');
 render();
 });
-document.getElementById('cat-tabs').addEventListener('click', function(e) {
+on('cat-tabs', 'click', function(e) {
 var val = e.target.getAttribute('data-cat');
 if (!val) return;
 currentCat = val;
 renderCategories();
 render();
 });
-document.getElementById('todo-list').addEventListener('click', function(e) {
+on('todo-list', 'click', function(e) {
 var action = e.target.getAttribute('data-action');
 if (!action) return;
 var id = Number(e.target.getAttribute('data-id'));
@@ -390,14 +414,14 @@ break;
 saveAll();
 }
 });
-document.getElementById('todo-list').addEventListener('keydown', function(e) {
+on('todo-list', 'keydown', function(e) {
 if (e.key === 'Enter' && e.target.classList.contains('subtask-input')) {
 e.preventDefault();
 var todoId = Number(e.target.getAttribute('data-todo-id'));
 addSubtask(todoId);
 }
 });
-document.getElementById('todo-list').addEventListener('change', function(e) {
+on('todo-list', 'change', function(e) {
 var role = e.target.getAttribute('data-role');
 if (role === 'main-check') {
 var id = Number(e.target.getAttribute('data-id'));
