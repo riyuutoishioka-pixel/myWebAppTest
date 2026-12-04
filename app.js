@@ -1,13 +1,24 @@
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{if(e.key==='F12'||(e.ctrlKey&&e.shiftKey&&'IJCijc'.includes(e.key))||(e.ctrlKey&&'UuSs'.includes(e.key)))e.preventDefault();});
 
-const U_KEY='todo_sec_users_v1',DEF=['仕事','個人','勉強','買い物','その他'];
-let users={},curUser=null,cryptoKey=null,authMode='login',todos=[],cats=[...DEF],st='all',cat='all',ed=null;
+const U_KEY='todo_sec_users_v1',DEF=['仕事','個人','勉強','買い物','その他'],IDLE_MS=30*60*1000;
+let users={},curUser=null,cryptoKey=null,authMode='login',todos=[],cats=[...DEF],st='all',cat='all',ed=null,idleTimer=null;
 try{users=JSON.parse(localStorage.getItem(U_KEY)||'{}');}catch(e){}
 const $=id=>document.getElementById(id),on=(id,ev,fn)=>{if($(id))$(id).addEventListener(ev,fn);};
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
 const b2s=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 const s2b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+
+function resetIdleTimer(){
+  if(idleTimer)clearTimeout(idleTimer);
+  if(curUser&&cryptoKey){
+    idleTimer=setTimeout(()=>{
+      curUser=null;cryptoKey=null;todos=[];
+      switchScreen();
+      if($('auth-msg'))$('auth-msg').textContent='30分間操作がなかったため自動ログアウトしました';
+    },IDLE_MS);
+  }
+}
 
 async function sha256(str){
   const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str+'_secSalt2026'));
@@ -57,7 +68,9 @@ function switchScreen(){
   if(curUser&&cryptoKey){
     $('auth-view').classList.add('hidden');$('app-view').classList.remove('hidden');
     $('current-user-name').textContent=curUser;
+    resetIdleTimer();
   }else{
+    if(idleTimer)clearTimeout(idleTimer);
     curUser=null;cryptoKey=null;todos=[];
     $('auth-view').classList.remove('hidden');$('app-view').classList.add('hidden');
   }
@@ -110,6 +123,7 @@ function render(){
 }
 document.addEventListener('DOMContentLoaded',()=>{
   switchScreen();
+  ['click','keydown','touchstart','scroll'].forEach(ev=>document.addEventListener(ev,resetIdleTimer,{passive:true}));
   on('tab-login','click',()=>{authMode='login';$('tab-login').classList.add('active');$('tab-signup').classList.remove('active');$('auth-submit').textContent='ログイン';$('auth-msg').textContent='';});
   on('tab-signup','click',()=>{authMode='signup';$('tab-signup').classList.add('active');$('tab-login').classList.remove('active');$('auth-submit').textContent='新規登録して開始';$('auth-msg').textContent='';});
   on('auth-submit','click',handleAuth);
@@ -119,9 +133,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   on('task-input','keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTodo();}});
   on('toggle-cat-btn','click',()=>$('custom-cat-box')?.classList.toggle('open'));
   on('add-cat-btn','click',()=>{const n=$('new-cat-input')?.value.trim();if(n&&!cats.includes(n)){cats.push(n);save();if($('category-input'))$('category-input').value=n;}if($('new-cat-input'))$('new-cat-input').value='';});
-  on('del-cat-btn','click',()=>{const t=$('category-input')?.value;if(t&&cats.length>1){cats=cats.filter(c=>c!==t);if(cat===t)cat='all';save();}});
-  on('export-btn','click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({user:curUser,categories:cats,todos},null,2)],{type:'application/json'}));a.download=`todo-${curUser}-${new Date().toISOString().split('T')[0]}.json`;a.click();});
-  on('import-btn','click',()=>$('import-file')?.click());
+on('del-cat-btn','click',()=>{const t=$('category-input')?.value;if(t&&cats.length>1){cats=cats.filter(c=>c!==t);if(cat===t)cat='all';save();}});
+on('export-btn','click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({user:curUser,categories:cats,todos},null,2)],{type:'application/json'}));a.download=todo-${curUser}-${new Date().toISOString().split('T')[0]}.json;a.click();});
+on('import-btn','click',()=>$('import-file')?.click());
 on('import-file','change',e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(Array.isArray(d.todos)){todos=d.todos;if(Array.isArray(d.categories)&&d.categories.length)cats=d.categories;cat='all';st='all';save();alert('復元完了');}}catch(err){alert('読込失敗');}};r.readAsText(f);e.target.value='';});
 on('clear-done-btn','click',()=>{const c=todos.filter(t=>t.done).length;if(c&&confirm(完了済み${c}件を削除しますか？)){todos=todos.filter(t=>!t.done);save();}});
 on('search-input','input',render);on('sort-select','change',render);
