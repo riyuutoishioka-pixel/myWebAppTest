@@ -1,12 +1,89 @@
-const K_T='myTodos_permanent',K_C='myCats_permanent',DEF=['仕事','個人','勉強','買い物','その他'];
-let todos=[],cats=[...DEF],st='all',cat='all',ed=null;
-try{
-  todos=JSON.parse(localStorage.getItem(K_T))||['myTodosV6','myTodosV5','myTodosV4','myTodosV3','myTodosV2','myTodos'].map(k=>JSON.parse(localStorage.getItem(k)||'null')).find(v=>Array.isArray(v)&&v.length)||[];
-  cats=JSON.parse(localStorage.getItem(K_C))||['myCatsV6','myCatsV5'].map(k=>JSON.parse(localStorage.getItem(k)||'null')).find(v=>Array.isArray(v)&&v.length)||[...DEF];
-}catch(e){}
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{if(e.key==='F12'||(e.ctrlKey&&e.shiftKey&&'IJCijc'.includes(e.key))||(e.ctrlKey&&'UuSs'.includes(e.key)))e.preventDefault();});
+
+const U_KEY='todo_sec_users_v1',DEF=['仕事','個人','勉強','買い物','その他'];
+let users={},curUser=null,cryptoKey=null,authMode='login',todos=[],cats=[...DEF],st='all',cat='all',ed=null;
+try{users=JSON.parse(localStorage.getItem(U_KEY)||'{}');}catch(e){}
 const $=id=>document.getElementById(id),on=(id,ev,fn)=>{if($(id))$(id).addEventListener(ev,fn);};
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
-function save(){try{localStorage.setItem(K_T,JSON.stringify(todos));localStorage.setItem(K_C,JSON.stringify(cats));}catch(e){}renderCats();render();}
+const b2s=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const s2b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+
+async function sha256(str){
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str+'_secSalt2026'));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function deriveKey(pass,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:100000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encryptObj(obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const enc=await crypto.subtle.encrypt({name:'AES-GCM',iv},cryptoKey,new TextEncoder().encode(JSON.stringify(obj)));
+  return JSON.stringify({iv:b2s(iv),d:b2s(enc)});
+}
+async function decryptObj(str){
+  const p=JSON.parse(str);
+  const dec=await crypto.subtle.decrypt({name:'AES-GCM',iv:s2b(p.iv)},cryptoKey,s2b(p.d));
+  return JSON.parse(new TextDecoder().decode(dec));
+}
+
+async function save(){
+  if(!curUser||!cryptoKey)return;
+  try{
+    const cipher=await encryptObj({todos,cats});
+    localStorage.setItem('sec_data_'+curUser,cipher);
+  }catch(e){}
+  renderCats();render();
+}
+async function loadUserData(u){
+  try{
+    const raw=localStorage.getItem('sec_data_'+u);
+    if(raw){
+      const d=await decryptObj(raw);
+      todos=Array.isArray(d.todos)?d.todos:[];
+      cats=Array.isArray(d.cats)&&d.cats.length?d.cats:[...DEF];
+    }else{
+      const oldT=JSON.parse(localStorage.getItem('todos_u_'+u)||'null')||JSON.parse(localStorage.getItem('myTodos_permanent')||'[]');
+      const oldC=JSON.parse(localStorage.getItem('cats_u_'+u)||'null')||JSON.parse(localStorage.getItem('myCats_permanent')||'null');
+      todos=Array.isArray(oldT)?oldT:[];
+      cats=Array.isArray(oldC)&&oldC.length?oldC:[...DEF];
+      localStorage.removeItem('todos_u_'+u);localStorage.removeItem('cats_u_'+u);
+    }
+  }catch(e){todos=[];cats=[...DEF];}
+  await save();
+}
+function switchScreen(){
+  if(curUser&&cryptoKey){
+    $('auth-view').classList.add('hidden');$('app-view').classList.remove('hidden');
+    $('current-user-name').textContent=curUser;
+  }else{
+    curUser=null;cryptoKey=null;todos=[];
+    $('auth-view').classList.remove('hidden');$('app-view').classList.add('hidden');
+  }
+}
+async function handleAuth(){
+  const u=$('auth-user').value.trim(),p=$('auth-pass').value;
+  $('auth-msg').textContent='';
+  if(!u||!p){$('auth-msg').textContent='ユーザーIDとパスワードを入力してください';return;}
+  if(!window.crypto||!crypto.subtle){$('auth-msg').textContent='HTTPS環境で開いてください';return;}
+  $('auth-submit').disabled=true;
+  try{
+    const h=await sha256(u+':'+p);
+    if(authMode==='signup'){
+      if(users[u]){$('auth-msg').textContent='そのユーザーIDは既に使われています';$('auth-submit').disabled=false;return;}
+      users[u]=h;localStorage.setItem(U_KEY,JSON.stringify(users));
+    }else{
+      if(!users[u]||users[u]!==h){$('auth-msg').textContent='IDまたはパスワードが違います';$('auth-submit').disabled=false;return;}
+    }
+    cryptoKey=await deriveKey(p,'salt_'+u);
+    curUser=u;
+    $('auth-user').value='';$('auth-pass').value='';
+    switchScreen();
+    await loadUserData(u);
+  }catch(e){$('auth-msg').textContent='認証エラーが発生しました';}
+  $('auth-submit').disabled=false;
+}
 function renderCats(){
   if($('category-input')){const p=$('category-input').value;$('category-input').innerHTML=cats.map(c=>`<option value="${esc(c)}">カテゴリ: ${esc(c)}</option>`).join('');if(cats.includes(p))$('category-input').value=p;}
   if($('cat-tabs'))$('cat-tabs').innerHTML=[`<button type="button" class="filter-btn ${cat==='all'?'active':''}" data-cat="all">全カテゴリ</button>`,...cats.map(c=>`<button type="button" class="filter-btn ${cat===c?'active':''}" data-cat="${esc(c)}">${esc(c)}</button>`)].join('');
@@ -32,32 +109,37 @@ function render(){
   }).join('');
 }
 document.addEventListener('DOMContentLoaded',()=>{
-  renderCats();render();
+  switchScreen();
+  on('tab-login','click',()=>{authMode='login';$('tab-login').classList.add('active');$('tab-signup').classList.remove('active');$('auth-submit').textContent='ログイン';$('auth-msg').textContent='';});
+  on('tab-signup','click',()=>{authMode='signup';$('tab-signup').classList.add('active');$('tab-login').classList.remove('active');$('auth-submit').textContent='新規登録して開始';$('auth-msg').textContent='';});
+  on('auth-submit','click',handleAuth);
+  on('auth-pass','keydown',e=>{if(e.key==='Enter')handleAuth();});
+  on('logout-btn','click',()=>{curUser=null;cryptoKey=null;switchScreen();});
   on('add-btn','click',addTodo);
   on('task-input','keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTodo();}});
   on('toggle-cat-btn','click',()=>$('custom-cat-box')?.classList.toggle('open'));
   on('add-cat-btn','click',()=>{const n=$('new-cat-input')?.value.trim();if(n&&!cats.includes(n)){cats.push(n);save();if($('category-input'))$('category-input').value=n;}if($('new-cat-input'))$('new-cat-input').value='';});
   on('del-cat-btn','click',()=>{const t=$('category-input')?.value;if(t&&cats.length>1){cats=cats.filter(c=>c!==t);if(cat===t)cat='all';save();}});
-  on('export-btn','click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({categories:cats,todos},null,2)],{type:'application/json'}));a.download='todo-backup-'+new Date().toISOString().split('T')[0]+'.json';a.click();});
+  on('export-btn','click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({user:curUser,categories:cats,todos},null,2)],{type:'application/json'}));a.download=`todo-${curUser}-${new Date().toISOString().split('T')[0]}.json`;a.click();});
   on('import-btn','click',()=>$('import-file')?.click());
-  on('import-file','change',e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(Array.isArray(d.todos)){todos=d.todos;if(Array.isArray(d.categories)&&d.categories.length)cats=d.categories;cat='all';st='all';save();alert('復元完了');}}catch(err){alert('読込失敗');}};r.readAsText(f);e.target.value='';});
-  on('clear-done-btn','click',()=>{const c=todos.filter(t=>t.done).length;if(c&&confirm(`完了済み${c}件を削除しますか？`)){todos=todos.filter(t=>!t.done);save();}});
-  on('search-input','input',render);on('sort-select','change',render);
-  on('status-tabs','click',e=>{const v=e.target.dataset.status;if(!v)return;st=v;document.querySelectorAll('#status-tabs .filter-btn').forEach(b=>b.classList.remove('active'));e.target.classList.add('active');render();});
-  on('cat-tabs','click',e=>{const v=e.target.dataset.cat;if(!v)return;cat=v;renderCats();render();});
-  on('todo-list','click',e=>{
-    const act=e.target.dataset.act,id=Number(e.target.dataset.id);if(!act)return;
-    if(act==='del'){todos=todos.filter(t=>t.id!==id);save();}
-    else if(act==='edit'){ed=id;render();}
-    else if(act==='cancel'){ed=null;render();}
-    else if(act==='save'){const nt=$('et-'+id)?.value.trim();if(!nt)return;const t=todos.find(x=>x.id===id);if(t){t.text=nt;t.memo=$('em-'+id)?.value.trim()||'';t.category=$('ec-'+id)?.value||t.category;t.priority=$('ep-'+id)?.value||t.priority;t.dueDate=$('ed-'+id)?.value||'';}ed=null;save();}
-    else if(act==='asub'){const v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}
-    else if(act==='dsub'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),sid=Number(e.target.dataset.sid);if(t&&t.subtasks){t.subtasks=t.subtasks.filter(s=>s.id!==sid);save();}}
-  });
-  on('todo-list','keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('subtask-input')){e.preventDefault();const id=Number(e.target.dataset.tid),v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}});
-  on('todo-list','change',e=>{
-    const r=e.target.dataset.role;
-    if(r==='mc'){const t=todos.find(x=>x.id===Number(e.target.dataset.id));if(t){t.done=e.target.checked;save();}}
-    else if(r==='sc'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),s=t?.subtasks?.find(x=>x.id===Number(e.target.dataset.sid));if(s){s.done=e.target.checked;save();}}
-  });
+on('import-file','change',e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(Array.isArray(d.todos)){todos=d.todos;if(Array.isArray(d.categories)&&d.categories.length)cats=d.categories;cat='all';st='all';save();alert('復元完了');}}catch(err){alert('読込失敗');}};r.readAsText(f);e.target.value='';});
+on('clear-done-btn','click',()=>{const c=todos.filter(t=>t.done).length;if(c&&confirm(完了済み${c}件を削除しますか？)){todos=todos.filter(t=>!t.done);save();}});
+on('search-input','input',render);on('sort-select','change',render);
+on('status-tabs','click',e=>{const v=e.target.dataset.status;if(!v)return;st=v;document.querySelectorAll('#status-tabs .filter-btn').forEach(b=>b.classList.remove('active'));e.target.classList.add('active');render();});
+on('cat-tabs','click',e=>{const v=e.target.dataset.cat;if(!v)return;cat=v;renderCats();render();});
+on('todo-list','click',e=>{
+const act=e.target.dataset.act,id=Number(e.target.dataset.id);if(!act)return;
+if(act==='del'){todos=todos.filter(t=>t.id!==id);save();}
+else if(act==='edit'){ed=id;render();}
+else if(act==='cancel'){ed=null;render();}
+else if(act==='save'){const nt=$('et-'+id)?.value.trim();if(!nt)return;const t=todos.find(x=>x.id===id);if(t){t.text=nt;t.memo=$('em-'+id)?.value.trim()||'';t.category=$('ec-'+id)?.value||t.category;t.priority=$('ep-'+id)?.value||t.priority;t.dueDate=$('ed-'+id)?.value||'';}ed=null;save();}
+else if(act==='asub'){const v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}
+else if(act==='dsub'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),sid=Number(e.target.dataset.sid);if(t&&t.subtasks){t.subtasks=t.subtasks.filter(s=>s.id!==sid);save();}}
+});
+on('todo-list','keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('subtask-input')){e.preventDefault();const id=Number(e.target.dataset.tid),v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}});
+on('todo-list','change',e=>{
+const r=e.target.dataset.role;
+if(r==='mc'){const t=todos.find(x=>x.id===Number(e.target.dataset.id));if(t){t.done=e.target.checked;save();}}
+else if(r==='sc'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),s=t?.subtasks?.find(x=>x.id===Number(e.target.dataset.sid));if(s){s.done=e.target.checked;save();}}
+});
 });
