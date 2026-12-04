@@ -126,7 +126,7 @@ function setAuthTab(mode){
   ['tab-login','tab-signup','tab-admin'].forEach(id=>$(id).classList.remove('active'));
   $('tab-'+mode).classList.add('active');
   $('auth-user').classList.toggle('hidden',mode==='admin');
-  $('auth-pass').placeholder=mode==='admin'?'管理者パスワード（初期値: admin1234）':'パスワード';
+  $('auth-pass').placeholder=mode==='admin'?'管理者パスワード':'パスワード';
   $('auth-submit').textContent=mode==='login'?'ログイン':mode==='signup'?'新規登録して開始':'管理者ログイン';
 }
 function boot(){
