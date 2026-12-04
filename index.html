@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ToDoリスト v5</title>
+  <title>高機能ToDoリスト Pro</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -17,20 +17,22 @@
     }
     .container {
       width: 100%;
-      max-width: 620px;
+      max-width: 660px;
       background: #fff;
       border-radius: 14px;
       box-shadow: 0 4px 20px rgba(0,0,0,0.08);
       padding: 24px;
       height: fit-content;
     }
-    h1 {
-      font-size: 22px;
-      margin-bottom: 16px;
+    .header-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 8px;
     }
+    h1 { font-size: 22px; display: flex; align-items: center; gap: 10px; }
     .count-badge {
       font-size: 13px;
       background: #e8f0fe;
@@ -38,6 +40,19 @@
       padding: 4px 12px;
       border-radius: 20px;
     }
+    .backup-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tool-btn {
+      background: #f8f9fa;
+      border: 1px solid #dadce0;
+      color: #3c4043;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .tool-btn:hover { background: #e8eaed; }
+    .tool-btn.danger { color: #d93025; border-color: #f6aea9; }
+
     .input-group {
       display: flex;
       flex-direction: column;
@@ -48,7 +63,7 @@
       border-radius: 10px;
     }
     .input-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    input[type="text"] {
+    input[type="text"], textarea {
       flex: 1;
       min-width: 160px;
       padding: 10px 12px;
@@ -56,7 +71,9 @@
       border-radius: 8px;
       font-size: 14px;
       outline: none;
+      font-family: inherit;
     }
+    textarea { resize: vertical; min-height: 54px; font-size: 13px; }
     select, input[type="date"] {
       padding: 8px 10px;
       border: 1px solid #ddd;
@@ -91,6 +108,7 @@
       border-top: 1px dashed #ddd;
     }
     .custom-cat-box.open { display: flex; flex-wrap: wrap; }
+
     .controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .search-box {
       flex: 1;
@@ -108,7 +126,8 @@
       border-bottom: 1px solid #eee;
       padding-bottom: 12px;
     }
-    .tab-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .tab-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .tab-group { display: flex; gap: 6px; flex-wrap: wrap; }
     .filter-btn {
       background: #fff;
       border: 1px solid #ddd;
@@ -124,22 +143,37 @@
       border-color: #1a73e8;
       font-weight: bold;
     }
-    ul.todo-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+
+    ul.todo-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
     .todo-item {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 14px;
-      border: 1px solid #eee;
+      flex-direction: column;
+      padding: 14px;
+      border: 1px solid #e0e0e0;
       border-radius: 10px;
-      gap: 8px;
+      gap: 10px;
     }
-    .todo-item.done { background: #fafafa; opacity: 0.65; }
-    .todo-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
-    input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
-    .todo-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
-    .todo-text { font-size: 15px; word-break: break-word; }
+    .todo-item.done { background: #fafafa; }
     .todo-item.done .todo-text { text-decoration: line-through; color: #888; }
+    .todo-main-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .todo-left { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; }
+    input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; margin-top: 2px; }
+    .todo-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+    .todo-text { font-size: 15px; font-weight: bold; word-break: break-word; }
+    .todo-memo {
+      font-size: 13px;
+      color: #555;
+      background: #f8f9fa;
+      padding: 6px 10px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
     .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11px; color: #666; }
     .tag { padding: 2px 7px; border-radius: 4px; font-weight: bold; }
     .tag.high { background: #fce8e6; color: #c5221f; }
@@ -147,6 +181,46 @@
     .tag.low { background: #e6f4ea; color: #137333; }
     .cat-tag { background: #eef2ff; color: #3b5bdb; padding: 2px 7px; border-radius: 4px; }
     .overdue { color: #d93025; font-weight: bold; }
+
+    /* サブタスク領域 */
+    .subtasks-box {
+      margin-left: 30px;
+      padding-left: 10px;
+      border-left: 2px solid #e8eaed;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .subtask-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      gap: 8px;
+    }
+    .subtask-left { display: flex; align-items: center; gap: 8px; flex: 1; }
+    .subtask-left input[type="checkbox"] { width: 15px; height: 15px; margin-top: 0; }
+    .subtask-done { text-decoration: line-through; color: #999; }
+    .subtask-add-row { display: flex; gap: 6px; margin-top: 2px; }
+    .subtask-input {
+      flex: 1;
+      padding: 5px 8px;
+      font-size: 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+    }
+    .subtask-add-btn {
+      background: #e8f0fe;
+      color: #1a73e8;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .sub-del-btn { background: none; border: none; color: #bbb; cursor: pointer; font-size: 14px; }
+
     .actions { display: flex; align-items: center; gap: 4px; }
     .edit-btn {
       background: #f1f3f4;
@@ -156,11 +230,12 @@
       padding: 5px 10px;
       border-radius: 6px;
       cursor: pointer;
+      white-space: nowrap;
     }
-    .del-btn { background: none; border: none; color: #999; font-size: 18px; cursor: pointer; padding: 4px 8px; }
+    .del-btn { background: none; border: none; color: #999; font-size: 18px; cursor: pointer; padding: 2px 6px; }
     .empty { text-align: center; color: #999; padding: 30px 0; font-size: 14px; }
 
-    /* 編集エリア（リスト内インライン編集） */
+    /* 編集フォーム */
     .edit-form { display: flex; flex-direction: column; gap: 8px; width: 100%; }
     .edit-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .save-btn { background: #137333; color: #fff; border: none; padding: 6px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: bold; }
@@ -169,15 +244,25 @@
 </head>
 <body>
   <div class="container">
-    <h1>
-      <span>ToDoリスト</span>
-      <span class="count-badge" id="count-badge">残り 0 件</span>
-    </h1>
+    <div class="header-top">
+      <h1>
+        <span>ToDoリスト</span>
+        <span class="count-badge" id="count-badge">残り 0 件</span>
+      </h1>
+      <div class="backup-bar">
+        <button type="button" id="export-btn" class="tool-btn">バックアップ保存</button>
+        <button type="button" id="import-btn" class="tool-btn">データ復元</button>
+        <input type="file" id="import-file" accept=".json" style="display:none;">
+      </div>
+    </div>
 
     <div class="input-group">
       <div class="input-row">
         <input type="text" id="task-input" placeholder="新しいタスクを入力...">
         <button type="button" id="add-btn" class="add-btn">追加</button>
+      </div>
+      <div class="input-row">
+        <textarea id="memo-input" placeholder="メモ・詳細（任意）"></textarea>
       </div>
       <div class="input-row">
         <select id="category-input"></select>
@@ -189,7 +274,6 @@
         <input type="date" id="date-input" title="期限日">
         <button type="button" id="toggle-cat-btn" class="sub-btn">＋カテゴリ管理</button>
       </div>
-      <!-- カスタムカテゴリ追加・削除パネル -->
       <div class="custom-cat-box" id="custom-cat-box">
         <input type="text" id="new-cat-input" placeholder="新しいカテゴリ名（例: バイト）" style="padding: 6px 10px; font-size: 12px;">
         <button type="button" id="add-cat-btn" class="add-btn" style="padding: 6px 12px; font-size: 12px;">カテゴリ追加</button>
@@ -198,7 +282,7 @@
     </div>
 
     <div class="controls">
-      <input type="text" id="search-input" class="search-box" placeholder="キーワード検索...">
+      <input type="text" id="search-input" class="search-box" placeholder="タイトル・メモを検索...">
       <select id="sort-select">
         <option value="newest">並び替え: 新しい順</option>
         <option value="priority">並び替え: 優先度が高い順</option>
@@ -207,17 +291,17 @@
     </div>
 
     <div class="filter-section">
-      <div class="tab-row" id="status-tabs">
-        <button type="button" class="filter-btn active" data-status="all">すべて</button>
-        <button type="button" class="filter-btn" data-status="active">未完了</button>
-        <button type="button" class="filter-btn" data-status="done">完了済み</button>
+      <div class="tab-row">
+        <div class="tab-group" id="status-tabs">
+          <button type="button" class="filter-btn active" data-status="all">すべて</button>
+          <button type="button" class="filter-btn" data-status="active">未完了</button>
+          <button type="button" class="filter-btn" data-status="done">完了済み</button>
+        </div>
+        <button type="button" id="clear-done-btn" class="tool-btn danger">完了済みを一括削除</button>
       </div>
-      <div class="tab-row" id="cat-tabs"></div>
+      <div class="tab-group" id="cat-tabs"></div>
     </div>
 
     <ul class="todo-list" id="todo-list"></ul>
   </div>
 
-  <script src="app.js"></script>
-</body>
-</html>
