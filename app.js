@@ -1,7 +1,7 @@
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{if(e.key==='F12'||(e.ctrlKey&&e.shiftKey&&'IJCijc'.includes(e.key))||(e.ctrlKey&&'UuSs'.includes(e.key)))e.preventDefault();});
 
-const U_KEY='todo_sec_users_v1',DEF=['仕事','個人','勉強','買い物','その他'],IDLE_MS=30*60*1000,ADMIN_PASS='admin1234';
+const U_KEY='todo_sec_users_v1',ADM_KEY='todo_admin_hash_v1',DEF=['仕事','個人','勉強','買い物','その他'],IDLE_MS=30*60*1000;
 let users={},curUser=null,cryptoKey=null,isAdmin=false,authMode='login',todos=[],cats=[...DEF],st='all',cat='all',ed=null,idleTimer=null;
 try{users=JSON.parse(localStorage.getItem(U_KEY)||'{}');}catch(e){}
 const $=id=>document.getElementById(id),on=(id,ev,fn)=>{if($(id))$(id).addEventListener(ev,fn);};
@@ -60,7 +60,8 @@ function switchScreen(){
 async function handleAuth(){
   const u=$('auth-user').value.trim(),p=$('auth-pass').value;$('auth-msg').textContent='';
   if(authMode==='admin'){
-    if(p!==ADMIN_PASS){$('auth-msg').textContent='管理者パスワードが違います';return;}
+    const savedAdm=localStorage.getItem(ADM_KEY)||await sha256('admin1234');
+    if(await sha256(p)!==savedAdm){$('auth-msg').textContent='管理者パスワードが違います';return;}
     isAdmin=true;$('auth-pass').value='';switchScreen();return;
   }
   if(!u||!p){$('auth-msg').textContent='ユーザーIDとパスワードを入力してください';return;}
@@ -78,7 +79,24 @@ async function handleAuth(){
   }catch(e){$('auth-msg').textContent='認証エラーが発生しました';}
   $('auth-submit').disabled=false;
 }
-
+async function changeUserPw(){
+  const op=$('old-pw')?.value,np=$('new-pw')?.value;
+  if(!op||!np){alert('現在のPWと新しいPWを入力してください');return;}
+  if(await sha256(curUser+':'+op)!==users[curUser]){alert('現在のパスワードが違います');return;}
+  users[curUser]=await sha256(curUser+':'+np);
+  localStorage.setItem(U_KEY,JSON.stringify(users));
+  cryptoKey=await deriveKey(np,'salt_'+curUser);
+  await save();
+  $('old-pw').value='';$('new-pw').value='';$('user-pw-box').classList.add('hidden');
+  alert('パスワードを変更し、データを再暗号化しました！');
+}
+async function changeAdminPw(){
+  const np=$('admin-new-pw')?.value;
+  if(!np){alert('新しい管理者パスワードを入力してください');return;}
+  localStorage.setItem(ADM_KEY,await sha256(np));
+  $('admin-new-pw').value='';
+  alert('管理者パスワードを変更しました！');
+}
 function renderCats(){
   if($('category-input')){const p=$('category-input').value;$('category-input').innerHTML=cats.map(c=>`<option value="${esc(c)}">カテゴリ: ${esc(c)}</option>`).join('');if(cats.includes(p))$('category-input').value=p;}
   if($('cat-tabs'))$('cat-tabs').innerHTML=[`<button type="button" class="filter-btn ${cat==='all'?'active':''}" data-cat="all">全カテゴリ</button>`,...cats.map(c=>`<button type="button" class="filter-btn ${cat===c?'active':''}" data-cat="${esc(c)}">${esc(c)}</button>`)].join('');
@@ -120,7 +138,10 @@ function boot(){
   on('auth-submit','click',handleAuth);
   on('auth-pass','keydown',e=>{if(e.key==='Enter')handleAuth();});
   on('admin-logout-btn','click',()=>{isAdmin=false;switchScreen();});
+  on('admin-pw-btn','click',changeAdminPw);
   on('admin-user-list','click',e=>{const u=e.target.dataset.delUser;if(u&&confirm(`ユーザー「${u}」と全データを完全に削除しますか？`)){delete users[u];localStorage.setItem(U_KEY,JSON.stringify(users));localStorage.removeItem('sec_data_'+u);renderAdmin();}});
+  on('toggle-pw-btn','click',()=>$('user-pw-box')?.classList.toggle('hidden'));
+  on('save-pw-btn','click',changeUserPw);
   on('logout-btn','click',()=>{curUser=null;cryptoKey=null;switchScreen();});
   on('add-btn','click',addTodo);
   on('task-input','keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTodo();}});
