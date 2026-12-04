@@ -1,453 +1,63 @@
-var STORAGE_KEY_TODOS = 'myTodos_permanent';
-var STORAGE_KEY_CATS = 'myCats_permanent';
-var LEGACY_TODO_KEYS = ['myTodosV6', 'myTodosV5', 'myTodosV4', 'myTodosV3', 'myTodosV2', 'myTodos'];
-var LEGACY_CAT_KEYS = ['myCatsV6', 'myCatsV5'];
-
-var DEFAULT_CATS = ['仕事', '個人', '勉強', '買い物', 'その他'];
-var todos = [];
-var categories = DEFAULT_CATS.slice();
-
-(function initStorage() {
-  try {
-    var savedTodos = localStorage.getItem(STORAGE_KEY_TODOS);
-    if (savedTodos) {
-      todos = JSON.parse(savedTodos);
-    } else {
-      for (var i = 0; i < LEGACY_TODO_KEYS.length; i++) {
-        var oldData = localStorage.getItem(LEGACY_TODO_KEYS[i]);
-        if (oldData) {
-          var parsed = JSON.parse(oldData);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            todos = parsed;
-            localStorage.setItem(STORAGE_KEY_TODOS, JSON.stringify(todos));
-            break;
-          }
-        }
-      }
-    }
-
-    var savedCats = localStorage.getItem(STORAGE_KEY_CATS);
-    if (savedCats) {
-      categories = JSON.parse(savedCats);
-    } else {
-      for (var j = 0; j < LEGACY_CAT_KEYS.length; j++) {
-        var oldCats = localStorage.getItem(LEGACY_CAT_KEYS[j]);
-        if (oldCats) {
-          var parsedCats = JSON.parse(oldCats);
-          if (Array.isArray(parsedCats) && parsedCats.length > 0) {
-            categories = parsedCats;
-            localStorage.setItem(STORAGE_KEY_CATS, JSON.stringify(categories));
-            break;
-          }
-        }
-      }
-    }
-  } catch (e) {}
-})();
-
-var currentStatus = 'all';
-var currentCat = 'all';
-var editingId = null;
-
-function on(id, event, handler) {
-  var el = document.getElementById(id);
-  if (el) el.addEventListener(event, handler);
+const K_T='myTodos_permanent',K_C='myCats_permanent',DEF=['仕事','個人','勉強','買い物','その他'];
+let todos=[],cats=[...DEF],st='all',cat='all',ed=null;
+try{
+  todos=JSON.parse(localStorage.getItem(K_T))||['myTodosV6','myTodosV5','myTodosV4','myTodosV3','myTodosV2','myTodos'].map(k=>JSON.parse(localStorage.getItem(k)||'null')).find(v=>Array.isArray(v)&&v.length)||[];
+  cats=JSON.parse(localStorage.getItem(K_C))||['myCatsV6','myCatsV5'].map(k=>JSON.parse(localStorage.getItem(k)||'null')).find(v=>Array.isArray(v)&&v.length)||[...DEF];
+}catch(e){}
+const $=id=>document.getElementById(id),on=(id,ev,fn)=>{if($(id))$(id).addEventListener(ev,fn);};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+function save(){try{localStorage.setItem(K_T,JSON.stringify(todos));localStorage.setItem(K_C,JSON.stringify(cats));}catch(e){}renderCats();render();}
+function renderCats(){
+  if($('category-input')){const p=$('category-input').value;$('category-input').innerHTML=cats.map(c=>`<option value="${esc(c)}">カテゴリ: ${esc(c)}</option>`).join('');if(cats.includes(p))$('category-input').value=p;}
+  if($('cat-tabs'))$('cat-tabs').innerHTML=[`<button type="button" class="filter-btn ${cat==='all'?'active':''}" data-cat="all">全カテゴリ</button>`,...cats.map(c=>`<button type="button" class="filter-btn ${cat===c?'active':''}" data-cat="${esc(c)}">${esc(c)}</button>`)].join('');
 }
-
-function saveAll() {
-  try {
-    localStorage.setItem(STORAGE_KEY_TODOS, JSON.stringify(todos));
-    localStorage.setItem(STORAGE_KEY_CATS, JSON.stringify(categories));
-  } catch (e) {}
-  renderCategories();
-  render();
+function addTodo(){
+  const t=$('task-input')?.value.trim();if(!t)return;
+  todos.unshift({id:Date.now(),text:t,memo:$('memo-input')?.value.trim()||'',category:$('category-input')?.value||'その他',priority:$('priority-input')?.value||'mid',dueDate:$('date-input')?.value||'',done:false,subtasks:[]});
+  $('task-input').value='';if($('memo-input'))$('memo-input').value='';if($('date-input'))$('date-input').value='';save();
 }
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, function(m) {
-    return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m];
+function render(){
+  const l=$('todo-list');if(!l)return;
+  const kw=($('search-input')?.value||'').trim().toLowerCase(),sb=$('sort-select')?.value||'newest';
+  if($('count-badge'))$('count-badge').textContent='残り '+todos.filter(t=>!t.done).length+' 件';
+  let f=todos.filter(t=>(st==='active'?!t.done:st==='done'?t.done:true)&&(cat==='all'||(t.category||'その他')===cat)&&(!kw||t.text.toLowerCase().includes(kw)||(t.memo||'').toLowerCase().includes(kw)));
+  const w={high:3,mid:2,low:1};
+  f.sort((a,b)=>sb==='priority'?w[b.priority]-w[a.priority]:sb==='dueDate'?(!a.dueDate&&!b.dueDate?0:!a.dueDate?1:!b.dueDate?-1:a.dueDate.localeCompare(b.dueDate)):b.id-a.id);
+  if(!f.length){l.innerHTML='<li class="empty">条件に合うタスクはありません</li>';return;}
+  const pl={high:'高',mid:'中',low:'低'},td=new Date().toISOString().split('T')[0];
+  l.innerHTML=f.map(t=>{
+    if(ed===t.id)return`<li class="todo-item"><div class="edit-form"><input type="text" id="et-${t.id}" value="${esc(t.text)}"><textarea id="em-${t.id}">${esc(t.memo||'')}</textarea><div class="edit-row"><select id="ec-${t.id}">${cats.map(c=>`<option value="${esc(c)}" ${t.category===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="ep-${t.id}"><option value="high" ${t.priority==='high'?'selected':''}>優先度: 高</option><option value="mid" ${t.priority==='mid'?'selected':''}>優先度: 中</option><option value="low" ${t.priority==='low'?'selected':''}>優先度: 低</option></select><input type="date" id="ed-${t.id}" value="${t.dueDate||''}"><button type="button" class="save-btn" data-act="save" data-id="${t.id}">保存</button><button type="button" class="cancel-btn" data-act="cancel">戻る</button></div></div></li>`;
+    const ov=t.dueDate&&!t.done&&t.dueDate<td,subs=t.subtasks||[];
+    return`<li class="todo-item ${t.done?'done':''}"><div class="todo-main-row"><div class="todo-left"><input type="checkbox" data-role="mc" data-id="${t.id}" ${t.done?'checked':''}><div class="todo-info"><span class="todo-text">${esc(t.text)}</span>${t.memo?`<div class="todo-memo">${esc(t.memo)}</div>`:''}<div class="meta"><span class="cat-tag">${esc(t.category||'その他')}</span><span class="tag ${t.priority}">優先度: ${pl[t.priority]}</span>${t.dueDate?`<span class="${ov?'overdue':''}">期限: ${t.dueDate}${ov?'（期限切れ）':''}</span>`:''}${subs.length?`<span>サブタスク: ${subs.filter(s=>s.done).length}/${subs.length}</span>`:''}</div></div></div><div class="actions"><button type="button" class="edit-btn" data-act="edit" data-id="${t.id}">編集</button><button type="button" class="del-btn" data-act="del" data-id="${t.id}">×</button></div></div><div class="subtasks-box">${subs.map(s=>`<div class="subtask-item"><label class="subtask-left"><input type="checkbox" data-role="sc" data-tid="${t.id}" data-sid="${s.id}" ${s.done?'checked':''}><span class="${s.done?'subtask-done':''}">${esc(s.text)}</span></label><button type="button" class="sub-del-btn" data-act="dsub" data-tid="${t.id}" data-sid="${s.id}">×</button></div>`).join('')}<div class="subtask-add-row"><input type="text" class="subtask-input" id="si-${t.id}" data-tid="${t.id}" placeholder="サブタスクを追加..."><button type="button" class="subtask-add-btn" data-act="asub" data-id="${t.id}">＋追加</button></div></div></li>`;
+  }).join('');
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  renderCats();render();
+  on('add-btn','click',addTodo);
+  on('task-input','keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTodo();}});
+  on('toggle-cat-btn','click',()=>$('custom-cat-box')?.classList.toggle('open'));
+  on('add-cat-btn','click',()=>{const n=$('new-cat-input')?.value.trim();if(n&&!cats.includes(n)){cats.push(n);save();if($('category-input'))$('category-input').value=n;}if($('new-cat-input'))$('new-cat-input').value='';});
+  on('del-cat-btn','click',()=>{const t=$('category-input')?.value;if(t&&cats.length>1){cats=cats.filter(c=>c!==t);if(cat===t)cat='all';save();}});
+  on('export-btn','click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({categories:cats,todos},null,2)],{type:'application/json'}));a.download='todo-backup-'+new Date().toISOString().split('T')[0]+'.json';a.click();});
+  on('import-btn','click',()=>$('import-file')?.click());
+  on('import-file','change',e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(Array.isArray(d.todos)){todos=d.todos;if(Array.isArray(d.categories)&&d.categories.length)cats=d.categories;cat='all';st='all';save();alert('復元完了');}}catch(err){alert('読込失敗');}};r.readAsText(f);e.target.value='';});
+  on('clear-done-btn','click',()=>{const c=todos.filter(t=>t.done).length;if(c&&confirm(`完了済み${c}件を削除しますか？`)){todos=todos.filter(t=>!t.done);save();}});
+  on('search-input','input',render);on('sort-select','change',render);
+  on('status-tabs','click',e=>{const v=e.target.dataset.status;if(!v)return;st=v;document.querySelectorAll('#status-tabs .filter-btn').forEach(b=>b.classList.remove('active'));e.target.classList.add('active');render();});
+  on('cat-tabs','click',e=>{const v=e.target.dataset.cat;if(!v)return;cat=v;renderCats();render();});
+  on('todo-list','click',e=>{
+    const act=e.target.dataset.act,id=Number(e.target.dataset.id);if(!act)return;
+    if(act==='del'){todos=todos.filter(t=>t.id!==id);save();}
+    else if(act==='edit'){ed=id;render();}
+    else if(act==='cancel'){ed=null;render();}
+    else if(act==='save'){const nt=$('et-'+id)?.value.trim();if(!nt)return;const t=todos.find(x=>x.id===id);if(t){t.text=nt;t.memo=$('em-'+id)?.value.trim()||'';t.category=$('ec-'+id)?.value||t.category;t.priority=$('ep-'+id)?.value||t.priority;t.dueDate=$('ed-'+id)?.value||'';}ed=null;save();}
+    else if(act==='asub'){const v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}
+    else if(act==='dsub'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),sid=Number(e.target.dataset.sid);if(t&&t.subtasks){t.subtasks=t.subtasks.filter(s=>s.id!==sid);save();}}
   });
-}
-
-function renderCategories() {
-  var selectEl = document.getElementById('category-input');
-  if (selectEl) {
-    var prevVal = selectEl.value;
-    selectEl.innerHTML = categories.map(function(c) {
-      return '<option value="' + escapeHtml(c) + '">カテゴリ: ' + escapeHtml(c) + '</option>';
-    }).join('');
-    if (categories.indexOf(prevVal) !== -1) {
-      selectEl.value = prevVal;
-    }
-  }
-
-  var tabsEl = document.getElementById('cat-tabs');
-  if (tabsEl) {
-    var html = '<button type="button" class="filter-btn ' + (currentCat === 'all' ? 'active' : '') + '" data-cat="all">全カテゴリ</button>';
-    for (var i = 0; i < categories.length; i++) {
-      var c = categories[i];
-      html += '<button type="button" class="filter-btn ' + (currentCat === c ? 'active' : '') + '" data-cat="' + escapeHtml(c) + '">' + escapeHtml(c) + '</button>';
-    }
-    tabsEl.innerHTML = html;
-  }
-}
-
-function addTodo() {
-  var input = document.getElementById('task-input');
-  if (!input) return;
-  var text = input.value.trim();
-  if (!text) return;
-
-  var memoEl = document.getElementById('memo-input');
-  var catEl = document.getElementById('category-input');
-  var prioEl = document.getElementById('priority-input');
-  var dateEl = document.getElementById('date-input');
-
-  todos.unshift({
-    id: Date.now(),
-    text: text,
-    memo: memoEl ? memoEl.value.trim() : '',
-    category: catEl ? catEl.value : 'その他',
-    priority: prioEl ? prioEl.value : 'mid',
-    dueDate: dateEl ? dateEl.value : '',
-    done: false,
-    subtasks: []
+  on('todo-list','keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('subtask-input')){e.preventDefault();const id=Number(e.target.dataset.tid),v=$('si-'+id)?.value.trim(),t=todos.find(x=>x.id===id);if(v&&t){(t.subtasks=t.subtasks||[]).push({id:Date.now(),text:v,done:false});save();}}});
+  on('todo-list','change',e=>{
+    const r=e.target.dataset.role;
+    if(r==='mc'){const t=todos.find(x=>x.id===Number(e.target.dataset.id));if(t){t.done=e.target.checked;save();}}
+    else if(r==='sc'){const t=todos.find(x=>x.id===Number(e.target.dataset.tid)),s=t?.subtasks?.find(x=>x.id===Number(e.target.dataset.sid));if(s){s.done=e.target.checked;save();}}
   });
-
-  input.value = '';
-  if (memoEl) memoEl.value = '';
-  if (dateEl) dateEl.value = '';
-  saveAll();
-}
-
-function addCategory() {
-  var input = document.getElementById('new-cat-input');
-  if (!input) return;
-  var name = input.value.trim();
-  if (!name) return;
-  if (categories.indexOf(name) === -1) {
-    categories.push(name);
-    saveAll();
-    var selectEl = document.getElementById('category-input');
-    if (selectEl) selectEl.value = name;
-  }
-  input.value = '';
-}
-
-function deleteSelectedCategory() {
-  var selectEl = document.getElementById('category-input');
-  if (!selectEl || categories.length <= 1) return;
-  var target = selectEl.value;
-  categories = categories.filter(function(c) { return c !== target; });
-  if (currentCat === target) currentCat = 'all';
-  saveAll();
-}
-
-function saveEdit(id) {
-  var textEl = document.getElementById('edit-text-' + id);
-  if (!textEl) return;
-  var newText = textEl.value.trim();
-  if (!newText) return;
-
-  var memoEl = document.getElementById('edit-memo-' + id);
-  var catEl = document.getElementById('edit-cat-' + id);
-  var prioEl = document.getElementById('edit-prio-' + id);
-  var dateEl = document.getElementById('edit-date-' + id);
-
-  for (var i = 0; i < todos.length; i++) {
-    if (todos[i].id === id) {
-      todos[i].text = newText;
-      if (memoEl) todos[i].memo = memoEl.value.trim();
-      if (catEl) todos[i].category = catEl.value;
-      if (prioEl) todos[i].priority = prioEl.value;
-      if (dateEl) todos[i].dueDate = dateEl.value;
-      break;
-    }
-  }
-  editingId = null;
-  saveAll();
-}
-
-function addSubtask(todoId) {
-  var input = document.getElementById('sub-input-' + todoId);
-  if (!input) return;
-  var text = input.value.trim();
-  if (!text) return;
-
-  for (var i = 0; i < todos.length; i++) {
-    if (todos[i].id === todoId) {
-      if (!todos[i].subtasks) todos[i].subtasks = [];
-      todos[i].subtasks.push({ id: Date.now(), text: text, done: false });
-      break;
-    }
-  }
-  saveAll();
-}
-
-function exportBackup() {
-  var data = {
-    version: 'permanent',
-    exportedAt: new Date().toISOString(),
-    categories: categories,
-    todos: todos
-  };
-  var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  var url = URL.createObjectURL(blob);
-  var a = document.createElement('a');
-  a.href = url;
-  a.download = 'todo-backup-' + new Date().toISOString().split('T')[0] + '.json';
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function importBackup(file) {
-  var reader = new FileReader();
-  reader.onload = function(e) {
-    try {
-      var parsed = JSON.parse(e.target.result);
-      if (Array.isArray(parsed.todos)) {
-        todos = parsed.todos;
-        if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-          categories = parsed.categories;
-        }
-        currentCat = 'all';
-        currentStatus = 'all';
-        saveAll();
-        alert('データの復元が完了しました！');
-      } else {
-        alert('正しいバックアップファイルではありません。');
-      }
-    } catch (err) {
-      alert('ファイルの読み込みに失敗しました。');
-    }
-  };
-  reader.readAsText(file);
-}
-
-function render() {
-  var listEl = document.getElementById('todo-list');
-  if (!listEl) return;
-
-  var searchEl = document.getElementById('search-input');
-  var sortEl = document.getElementById('sort-select');
-  var countEl = document.getElementById('count-badge');
-
-  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : '';
-  var sortBy = sortEl ? sortEl.value : 'newest';
-
-  var remaining = todos.filter(function(t) { return !t.done; }).length;
-  if (countEl) countEl.textContent = '残り ' + remaining + ' 件';
-
-  var filtered = todos.filter(function(t) {
-    if (currentStatus === 'active' && t.done) return false;
-    if (currentStatus === 'done' && !t.done) return false;
-    if (currentCat !== 'all' && (t.category || 'その他') !== currentCat) return false;
-    if (keyword) {
-      var inText = t.text.toLowerCase().indexOf(keyword) !== -1;
-      var inMemo = (t.memo || '').toLowerCase().indexOf(keyword) !== -1;
-      if (!inText && !inMemo) return false;
-    }
-    return true;
-  });
-
-  var weight = { high: 3, mid: 2, low: 1 };
-  filtered.sort(function(a, b) {
-    if (sortBy === 'priority') return weight[b.priority] - weight[a.priority];
-    if (sortBy === 'dueDate') {
-      if (!a.dueDate && !b.dueDate) return 0;
-      if (!a.dueDate) return 1;
-      if (!b.dueDate) return -1;
-      return a.dueDate.localeCompare(b.dueDate);
-    }
-    return b.id - a.id;
-  });
-
-  if (filtered.length === 0) {
-    listEl.innerHTML = '<li class="empty">条件に合うタスクはありません</li>';
-    return;
-  }
-
-  var prioLabel = { high: '高', mid: '中', low: '低' };
-  var todayStr = new Date().toISOString().split('T')[0];
-
-  listEl.innerHTML = filtered.map(function(t) {
-    if (editingId === t.id) {
-      var catOptions = categories.map(function(c) {
-        return '<option value="' + escapeHtml(c) + '" ' + (t.category === c ? 'selected' : '') + '>' + escapeHtml(c) + '</option>';
-      }).join('');
-      return '<li class="todo-item">' +
-        '<div class="edit-form">' +
-          '<input type="text" id="edit-text-' + t.id + '" value="' + escapeHtml(t.text) + '">' +
-          '<textarea id="edit-memo-' + t.id + '" placeholder="メモ・詳細">' + escapeHtml(t.memo || '') + '</textarea>' +
-          '<div class="edit-row">' +
-            '<select id="edit-cat-' + t.id + '">' + catOptions + '</select>' +
-            '<select id="edit-prio-' + t.id + '">' +
-              '<option value="high" ' + (t.priority === 'high' ? 'selected' : '') + '>優先度: 高</option>' +
-              '<option value="mid" ' + (t.priority === 'mid' ? 'selected' : '') + '>優先度: 中</option>' +
-              '<option value="low" ' + (t.priority === 'low' ? 'selected' : '') + '>優先度: 低</option>' +
-            '</select>' +
-            '<input type="date" id="edit-date-' + t.id + '" value="' + (t.dueDate || '') + '">' +
-            '<button type="button" class="save-btn" data-action="save-edit" data-id="' + t.id + '">保存</button>' +
-            '<button type="button" class="cancel-btn" data-action="cancel-edit">戻る</button>' +
-          '</div>' +
-        '</div>' +
-      '</li>';
-    }
-
-    var isOverdue = t.dueDate && !t.done && t.dueDate < todayStr;
-    var subs = t.subtasks || [];
-    var subHtml = subs.map(function(s) {
-      return '<div class="subtask-item">' +
-'' +
-'<input type="checkbox" data-role="sub-check" data-todo-id="' + t.id + '" data-sub-id="' + s.id + '" ' + (s.done ? 'checked' : '') + '>' +
-'' + escapeHtml(s.text) + '' +
-'' +
-'×' +
-'';
-}).join('');
-return '' +
-'' +
-'' +
-'<input type="checkbox" data-role="main-check" data-id="' + t.id + '" ' + (t.done ? 'checked' : '') + '>' +
-'' +
-'' + escapeHtml(t.text) + '' +
-(t.memo ? '' + escapeHtml(t.memo) + '' : '') +
-'' +
-'' + escapeHtml(t.category || 'その他') + '' +
-'優先度: ' + prioLabel[t.priority] + '' +
-(t.dueDate ? '期限: ' + t.dueDate + (isOverdue ? '（期限切れ）' : '') + '' : '') +
-(subs.length > 0 ? 'サブタスク: ' + subs.filter(function(s){return s.done;}).length + '/' + subs.length + '' : '') +
-'' +
-'' +
-'' +
-'' +
-'編集' +
-'×' +
-'' +
-'' +
-'' +
-subHtml +
-'' +
-'' +
-'＋追加' +
-'' +
-'' +
-'';
-}).join('');
-}
-document.addEventListener('DOMContentLoaded', function() {
-renderCategories();
-render();
-on('add-btn', 'click', addTodo);
-on('task-input', 'keydown', function(e) {
-if (e.key === 'Enter') { e.preventDefault(); addTodo(); }
-});
-on('toggle-cat-btn', 'click', function() {
-var box = document.getElementById('custom-cat-box');
-if (box) box.classList.toggle('open');
-});
-on('add-cat-btn', 'click', addCategory);
-on('del-cat-btn', 'click', deleteSelectedCategory);
-on('export-btn', 'click', exportBackup);
-on('import-btn', 'click', function() {
-var fileEl = document.getElementById('import-file');
-if (fileEl) fileEl.click();
-});
-on('import-file', 'change', function(e) {
-if (e.target.files && e.target.files[0]) {
-importBackup(e.target.files[0]);
-e.target.value = '';
-}
-});
-on('clear-done-btn', 'click', function() {
-var doneCount = todos.filter(function(t) { return t.done; }).length;
-if (doneCount === 0) return;
-if (confirm('完了済みのタスク（' + doneCount + '件）をすべて削除しますか？')) {
-todos = todos.filter(function(t) { return !t.done; });
-saveAll();
-}
-});
-on('search-input', 'input', render);
-on('sort-select', 'change', render);
-on('status-tabs', 'click', function(e) {
-var val = e.target.getAttribute('data-status');
-if (!val) return;
-currentStatus = val;
-var btns = document.querySelectorAll('#status-tabs .filter-btn');
-for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
-e.target.classList.add('active');
-render();
-});
-on('cat-tabs', 'click', function(e) {
-var val = e.target.getAttribute('data-cat');
-if (!val) return;
-currentCat = val;
-renderCategories();
-render();
-});
-on('todo-list', 'click', function(e) {
-var action = e.target.getAttribute('data-action');
-if (!action) return;
-var id = Number(e.target.getAttribute('data-id'));
-if (action === 'delete') {
-todos = todos.filter(function(t) { return t.id !== id; });
-saveAll();
-} else if (action === 'edit') {
-editingId = id;
-render();
-} else if (action === 'cancel-edit') {
-editingId = null;
-render();
-} else if (action === 'save-edit') {
-saveEdit(id);
-} else if (action === 'add-sub') {
-addSubtask(id);
-} else if (action === 'del-sub') {
-var todoId = Number(e.target.getAttribute('data-todo-id'));
-var subId = Number(e.target.getAttribute('data-sub-id'));
-for (var i = 0; i < todos.length; i++) {
-if (todos[i].id === todoId) {
-todos[i].subtasks = (todos[i].subtasks || []).filter(function(s) { return s.id !== subId; });
-break;
-}
-}
-saveAll();
-}
-});
-on('todo-list', 'keydown', function(e) {
-if (e.key === 'Enter' && e.target.classList.contains('subtask-input')) {
-e.preventDefault();
-var todoId = Number(e.target.getAttribute('data-todo-id'));
-addSubtask(todoId);
-}
-});
-on('todo-list', 'change', function(e) {
-var role = e.target.getAttribute('data-role');
-if (role === 'main-check') {
-var id = Number(e.target.getAttribute('data-id'));
-for (var i = 0; i < todos.length; i++) {
-if (todos[i].id === id) {
-todos[i].done = e.target.checked;
-break;
-}
-}
-saveAll();
-} else if (role === 'sub-check') {
-var todoId = Number(e.target.getAttribute('data-todo-id'));
-var subId = Number(e.target.getAttribute('data-sub-id'));
-for (var j = 0; j < todos.length; j++) {
-if (todos[j].id === todoId) {
-var subs = todos[j].subtasks || [];
-for (var k = 0; k < subs.length; k++) {
-if (subs[k].id === subId) {
-subs[k].done = e.target.checked;
-break;
-}
-}
-break;
-}
-}
-saveAll();
-}
-});
 });
