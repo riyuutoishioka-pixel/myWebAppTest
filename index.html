@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>高機能ToDoリスト</title>
+  <title>ToDoリスト</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: sans-serif;
       background: #f4f6f9;
       color: #333;
       display: flex;
@@ -57,7 +57,6 @@
       font-size: 14px;
       outline: none;
     }
-    input[type="text"]:focus { border-color: #1a73e8; }
     select, input[type="date"] {
       padding: 8px 10px;
       border: 1px solid #ddd;
@@ -75,7 +74,6 @@
       font-weight: bold;
       cursor: pointer;
     }
-    button.add-btn:hover { background: #1557b0; }
     .controls {
       display: flex;
       gap: 8px;
@@ -100,9 +98,9 @@
     }
     .tab-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .filter-btn {
-      background: none;
+      background: #fff;
       border: 1px solid #ddd;
-      padding: 5px 12px;
+      padding: 6px 14px;
       border-radius: 20px;
       font-size: 12px;
       cursor: pointer;
@@ -112,6 +110,7 @@
       background: #1a73e8;
       color: #fff;
       border-color: #1a73e8;
+      font-weight: bold;
     }
     ul.todo-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
     .todo-item {
@@ -143,21 +142,20 @@
       cursor: pointer;
       padding: 4px 8px;
     }
-    .del-btn:hover { color: #d93025; }
     .empty { text-align: center; color: #999; padding: 30px 0; font-size: 14px; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>
-      <span>ToDoリスト</span>
+      <span>ToDoリスト v3</span>
       <span class="count-badge" id="count-badge">残り 0 件</span>
     </h1>
 
-    <form class="input-group" id="todo-form">
+    <div class="input-group">
       <div class="input-row">
-        <input type="text" id="task-input" placeholder="新しいタスクを入力..." required>
-        <button type="submit" class="add-btn">追加</button>
+        <input type="text" id="task-input" placeholder="新しいタスクを入力..." onkeydown="if(event.key==='Enter'){event.preventDefault(); addTodo();}">
+        <button type="button" class="add-btn" onclick="addTodo()">追加</button>
       </div>
       <div class="input-row">
         <select id="category-input">
@@ -174,11 +172,11 @@
         </select>
         <input type="date" id="date-input" title="期限日">
       </div>
-    </form>
+    </div>
 
     <div class="controls">
-      <input type="text" id="search-input" class="search-box" placeholder="キーワード検索...">
-      <select id="sort-select">
+      <input type="text" id="search-input" class="search-box" placeholder="キーワード検索..." oninput="render()">
+      <select id="sort-select" onchange="render()">
         <option value="newest">並び替え: 新しい順</option>
         <option value="priority">並び替え: 優先度が高い順</option>
         <option value="dueDate">並び替え: 期限が近い順</option>
@@ -187,17 +185,17 @@
 
     <div class="filter-section">
       <div class="tab-row" id="status-tabs">
-        <button type="button" class="filter-btn active" data-status="all">すべて</button>
-        <button type="button" class="filter-btn" data-status="active">未完了</button>
-        <button type="button" class="filter-btn" data-status="done">完了済み</button>
+        <button type="button" class="filter-btn active" onclick="changeStatus('all', this)">すべて</button>
+        <button type="button" class="filter-btn" onclick="changeStatus('active', this)">未完了</button>
+        <button type="button" class="filter-btn" onclick="changeStatus('done', this)">完了済み</button>
       </div>
       <div class="tab-row" id="cat-tabs">
-        <button type="button" class="filter-btn active" data-cat="all">全カテゴリ</button>
-        <button type="button" class="filter-btn" data-cat="仕事">仕事</button>
-        <button type="button" class="filter-btn" data-cat="個人">個人</button>
-        <button type="button" class="filter-btn" data-cat="勉強">勉強</button>
-        <button type="button" class="filter-btn" data-cat="買い物">買い物</button>
-        <button type="button" class="filter-btn" data-cat="その他">その他</button>
+        <button type="button" class="filter-btn active" onclick="changeCat('all', this)">全カテゴリ</button>
+        <button type="button" class="filter-btn" onclick="changeCat('仕事', this)">仕事</button>
+        <button type="button" class="filter-btn" onclick="changeCat('個人', this)">個人</button>
+        <button type="button" class="filter-btn" onclick="changeCat('勉強', this)">勉強</button>
+        <button type="button" class="filter-btn" onclick="changeCat('買い物', this)">買い物</button>
+        <button type="button" class="filter-btn" onclick="changeCat('その他', this)">その他</button>
       </div>
     </div>
 
@@ -205,122 +203,142 @@
   </div>
 
   <script>
-    let todos = [];
+    var todos = [];
     try {
-      todos = JSON.parse(localStorage.getItem('myTodosV2')) || [];
+      var saved = localStorage.getItem('myTodosV3');
+      if (saved) todos = JSON.parse(saved);
     } catch (e) {
       todos = [];
     }
 
-    let statusFilter = 'all';
-    let catFilter = 'all';
+    var currentStatus = 'all';
+    var currentCat = 'all';
 
-    function save() {
+    function saveAndRender() {
       try {
-        localStorage.setItem('myTodosV2', JSON.stringify(todos));
+        localStorage.setItem('myTodosV3', JSON.stringify(todos));
       } catch (e) {}
       render();
     }
 
-    document.getElementById('todo-form').addEventListener('submit', function(e) {
-      e.preventDefault();
-      const input = document.getElementById('task-input');
-      const text = input.value.trim();
+    function addTodo() {
+      var input = document.getElementById('task-input');
+      var text = input.value.trim();
       if (!text) return;
+
+      var cat = document.getElementById('category-input').value;
+      var prio = document.getElementById('priority-input').value;
+      var due = document.getElementById('date-input').value;
 
       todos.unshift({
         id: Date.now(),
         text: text,
-        category: document.getElementById('category-input').value,
-        priority: document.getElementById('priority-input').value,
-        dueDate: document.getElementById('date-input').value,
+        category: cat,
+        priority: prio,
+        dueDate: due,
         done: false
       });
 
       input.value = '';
       document.getElementById('date-input').value = '';
-      save();
-    });
+      saveAndRender();
+    }
 
-    document.getElementById('search-input').addEventListener('input', render);
-    document.getElementById('sort-select').addEventListener('change', render);
-
-    document.getElementById('status-tabs').addEventListener('click', function(e) {
-      if (!e.target.dataset.status) return;
-      statusFilter = e.target.dataset.status;
-      document.querySelectorAll('#status-tabs .filter-btn').forEach(b => b.classList.remove('active'));
-      e.target.classList.add('active');
-      render();
-    });
-
-    document.getElementById('cat-tabs').addEventListener('click', function(e) {
-      if (!e.target.dataset.cat) return;
-      catFilter = e.target.dataset.cat;
-      document.querySelectorAll('#cat-tabs .filter-btn').forEach(b => b.classList.remove('active'));
-      e.target.classList.add('active');
-      render();
-    });
-
-    document.getElementById('todo-list').addEventListener('click', function(e) {
-      const id = Number(e.target.dataset.id);
-      if (!id) return;
-      if (e.target.classList.contains('del-btn')) {
-        todos = todos.filter(t => t.id !== id);
-        save();
+    function toggleTodo(id) {
+      for (var i = 0; i < todos.length; i++) {
+        if (todos[i].id === id) {
+          todos[i].done = !todos[i].done;
+          break;
+        }
       }
-    });
+      saveAndRender();
+    }
 
-    document.getElementById('todo-list').addEventListener('change', function(e) {
-      if (e.target.type === 'checkbox') {
-        const id = Number(e.target.dataset.id);
-        todos = todos.map(t => t.id === id ? { ...t, done: e.target.checked } : t);
-        save();
-      }
-    });
+    function deleteTodo(id) {
+      todos = todos.filter(function(t) { return t.id !== id; });
+      saveAndRender();
+    }
+
+    function changeStatus(status, btn) {
+      currentStatus = status;
+      var btns = document.querySelectorAll('#status-tabs .filter-btn');
+      for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+      btn.classList.add('active');
+      render();
+    }
+
+    function changeCat(cat, btn) {
+      currentCat = cat;
+      var btns = document.querySelectorAll('#cat-tabs .filter-btn');
+      for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+      btn.classList.add('active');
+      render();
+    }
 
     function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+      return String(str).replace(/[&<>"']/g, function(m) {
+        return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m];
+      });
     }
 
     function render() {
-      const listEl = document.getElementById('todo-list');
-      const keyword = document.getElementById('search-input').value.trim().toLowerCase();
-      const sortBy = document.getElementById('sort-select').value;
+      var listEl = document.getElementById('todo-list');
+      var keyword = document.getElementById('search-input').value.trim().toLowerCase();
+      var sortBy = document.getElementById('sort-select').value;
 
-      const remaining = todos.filter(t => !t.done).length;
-      document.getElementById('count-badge').textContent = `残り ${remaining} 件`;
+      var remaining = 0;
+      for (var i = 0; i < todos.length; i++) {
+        if (!todos[i].done) remaining++;
+      }
+      document.getElementById('count-badge').textContent = '残り ' + remaining + ' 件';
 
-      let filtered = todos.filter(t => {
-        if (statusFilter === 'active' && t.done) return false;
-        if (statusFilter === 'done' && !t.done) return false;
-        if (catFilter !== 'all' && (t.category || 'その他') !== catFilter) return false;
-        if (keyword && !t.text.toLowerCase().includes(keyword)) return false;
+      var filtered = todos.filter(function(t) {
+        if (currentStatus === 'active' && t.done) return false;
+        if (currentStatus === 'done' && !t.done) return false;
+        if (currentCat !== 'all' && (t.category || 'その他') !== currentCat) return false;
+        if (keyword && t.text.toLowerCase().indexOf(keyword) === -1) return false;
         return true;
       });
 
-      const priorityWeight = { high: 3, mid: 2, low: 1 };
-      filtered.sort((a, b) => {
-        if (sortBy === 'priority') return priorityWeight[b.priority] - priorityWeight[a.priority];
-if (sortBy === 'dueDate') {
-if (!a.dueDate && !b.dueDate) return 0;
-if (!a.dueDate) return 1;
-if (!b.dueDate) return -1;
-return a.dueDate.localeCompare(b.dueDate);
-}
-return b.id - a.id;
-});
-if (filtered.length === 0) {
+      var weight = { high: 3, mid: 2, low: 1 };
+      filtered.sort(function(a, b) {
+        if (sortBy === 'priority') return weight[b.priority] - weight[a.priority];
+        if (sortBy === 'dueDate') {
+          if (!a.dueDate && !b.dueDate) return 0;
+          if (!a.dueDate) return 1;
+          if (!b.dueDate) return -1;
+          return a.dueDate.localeCompare(b.dueDate);
+        }
+        return b.id - a.id;
+      });
+
+      if (filtered.length === 0) {
 listEl.innerHTML = '条件に合うタスクはありません';
 return;
 }
-const priorityLabel = { high: '高', mid: '中', low: '低' };
-const todayStr = new Date().toISOString().split('T')[0];
-listEl.innerHTML = filtered.map(t => {
-const isOverdue = t.dueDate && !t.done && t.dueDate < todayStr;
-return `
-×
-
-`;
-}).join('');
+var prioLabel = { high: '高', mid: '中', low: '低' };
+var todayStr = new Date().toISOString().split('T')[0];
+var html = '';
+for (var j = 0; j < filtered.length; j++) {
+var t = filtered[j];
+var isOverdue = t.dueDate && !t.done && t.dueDate < todayStr;
+html += '' +
+'' +
+'<input type="checkbox" ' + (t.done ? 'checked' : '') + ' onchange="toggleTodo(' + t.id + ')">' +
+'' +
+'' + escapeHtml(t.text) + '' +
+'' +
+'' + escapeHtml(t.category || 'その他') + '' +
+'優先度: ' + prioLabel[t.priority] + '' +
+(t.dueDate ? '期限: ' + t.dueDate + (isOverdue ? '（期限切れ）' : '') + '' : '') +
+'' +
+'' +
+'' +
+'×' +
+'';
+}
+listEl.innerHTML = html;
 }
 render();
+
+
