@@ -1,13 +1,51 @@
+var STORAGE_KEY_TODOS = 'myTodos_permanent';
+var STORAGE_KEY_CATS = 'myCats_permanent';
+var LEGACY_TODO_KEYS = ['myTodosV6', 'myTodosV5', 'myTodosV4', 'myTodosV3', 'myTodosV2', 'myTodos'];
+var LEGACY_CAT_KEYS = ['myCatsV6', 'myCatsV5'];
+
 var DEFAULT_CATS = ['仕事', '個人', '勉強', '買い物', 'その他'];
 var todos = [];
 var categories = DEFAULT_CATS.slice();
 
-try {
-  var savedTodos = localStorage.getItem('myTodosV6');
-  if (savedTodos) todos = JSON.parse(savedTodos);
-  var savedCats = localStorage.getItem('myCatsV6');
-  if (savedCats) categories = JSON.parse(savedCats);
-} catch (e) {}
+// データの読み込み＆過去バージョンの自動引き継ぎ
+(function initStorage() {
+  try {
+    var savedTodos = localStorage.getItem(STORAGE_KEY_TODOS);
+    if (savedTodos) {
+      todos = JSON.parse(savedTodos);
+    } else {
+      // 固定キーがまだ空の場合、過去バージョンのデータから自動移行
+      for (var i = 0; i < LEGACY_TODO_KEYS.length; i++) {
+        var oldData = localStorage.getItem(LEGACY_TODO_KEYS[i]);
+        if (oldData) {
+          var parsed = JSON.parse(oldData);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            todos = parsed;
+            localStorage.setItem(STORAGE_KEY_TODOS, JSON.stringify(todos));
+            break;
+          }
+        }
+      }
+    }
+
+    var savedCats = localStorage.getItem(STORAGE_KEY_CATS);
+    if (savedCats) {
+      categories = JSON.parse(savedCats);
+    } else {
+      for (var j = 0; j < LEGACY_CAT_KEYS.length; j++) {
+        var oldCats = localStorage.getItem(LEGACY_CAT_KEYS[j]);
+        if (oldCats) {
+          var parsedCats = JSON.parse(oldCats);
+          if (Array.isArray(parsedCats) && parsedCats.length > 0) {
+            categories = parsedCats;
+            localStorage.setItem(STORAGE_KEY_CATS, JSON.stringify(categories));
+            break;
+          }
+        }
+      }
+    }
+  } catch (e) {}
+})();
 
 var currentStatus = 'all';
 var currentCat = 'all';
@@ -15,8 +53,8 @@ var editingId = null;
 
 function saveAll() {
   try {
-    localStorage.setItem('myTodosV6', JSON.stringify(todos));
-    localStorage.setItem('myCatsV6', JSON.stringify(categories));
+    localStorage.setItem(STORAGE_KEY_TODOS, JSON.stringify(todos));
+    localStorage.setItem(STORAGE_KEY_CATS, JSON.stringify(categories));
   } catch (e) {}
   renderCategories();
   render();
@@ -56,7 +94,7 @@ function addTodo() {
   todos.unshift({
     id: Date.now(),
     text: text,
-    memo: memoEl.value.trim(),
+    memo: memoEl ? memoEl.value.trim() : '',
     category: document.getElementById('category-input').value || 'その他',
     priority: document.getElementById('priority-input').value,
     dueDate: document.getElementById('date-input').value,
@@ -65,7 +103,7 @@ function addTodo() {
   });
 
   input.value = '';
-  memoEl.value = '';
+  if (memoEl) memoEl.value = '';
   document.getElementById('date-input').value = '';
   saveAll();
 }
@@ -102,7 +140,7 @@ function saveEdit(id) {
   for (var i = 0; i < todos.length; i++) {
     if (todos[i].id === id) {
       todos[i].text = newText;
-      todos[i].memo = memoEl.value.trim();
+      todos[i].memo = memoEl ? memoEl.value.trim() : '';
       todos[i].category = catEl.value;
       todos[i].priority = prioEl.value;
       todos[i].dueDate = dateEl.value;
@@ -131,7 +169,7 @@ function addSubtask(todoId) {
 
 function exportBackup() {
   var data = {
-    version: 6,
+    version: 'permanent',
     exportedAt: new Date().toISOString(),
     categories: categories,
     todos: todos
@@ -247,27 +285,27 @@ function render() {
 
     return '<li class="todo-item ' + (t.done ? 'done' : '') + '">' +
       '<div class="todo-main-row">' +
-        '<div class="todo-left">' +
-          '<input type="checkbox" data-role="main-check" data-id="' + t.id + '" ' + (t.done ? 'checked' : '') + '>' +
-          '<div class="todo-info">' +
-            '<span class="todo-text">' + escapeHtml(t.text) + '</span>' +
-            (t.memo ? '<div class="todo-memo">' + escapeHtml(t.memo) + '</div>' : '') +
-            '<div class="meta">' +
-              '<span class="cat-tag">' + escapeHtml(t.category || 'その他') + '</span>' +
-              '<span class="tag ' + t.priority + '">優先度: ' + prioLabel[t.priority] + '</span>' +
-              (t.dueDate ? '<span class="' + (isOverdue ? 'overdue' : '') + '">期限: ' + t.dueDate + (isOverdue ? '（期限切れ）' : '') + '</span>' : '') +
-              (subs.length > 0 ? '<span>サブタスク: ' + subs.filter(function(s){return s.done;}).length + '/' + subs.length + '</span>' : '') +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="actions">' +
-          '<button type="button" class="edit-btn" data-action="edit" data-id="' + t.id + '">編集</button>' +
-          '<button type="button" class="del-btn" data-action="delete" data-id="' + t.id + '">×</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="subtasks-box">' +
-        subHtml +
-        '<div class="subtask-add-row">' +
+'' +
+'<input type="checkbox" data-role="main-check" data-id="' + t.id + '" ' + (t.done ? 'checked' : '') + '>' +
+'' +
+'' + escapeHtml(t.text) + '' +
+(t.memo ? '' + escapeHtml(t.memo) + '' : '') +
+'' +
+'' + escapeHtml(t.category || 'その他') + '' +
+'優先度: ' + prioLabel[t.priority] + '' +
+(t.dueDate ? '期限: ' + t.dueDate + (isOverdue ? '（期限切れ）' : '') + '' : '') +
+(subs.length > 0 ? 'サブタスク: ' + subs.filter(function(s){return s.done;}).length + '/' + subs.length + '' : '') +
+'' +
+'' +
+'' +
+'' +
+'編集' +
+'×' +
+'' +
+'' +
+'' +
+subHtml +
+'' +
 '' +
 '＋追加' +
 '' +
