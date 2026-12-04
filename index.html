@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ToDoリスト v4</title>
+  <title>ToDoリスト v5</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -17,7 +17,7 @@
     }
     .container {
       width: 100%;
-      max-width: 600px;
+      max-width: 620px;
       background: #fff;
       border-radius: 14px;
       box-shadow: 0 4px 20px rgba(0,0,0,0.08);
@@ -26,12 +26,11 @@
     }
     h1 {
       font-size: 22px;
-      margin-bottom: 6px;
+      margin-bottom: 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .js-status { font-size: 11px; color: #d93025; margin-bottom: 14px; }
     .count-badge {
       font-size: 13px;
       background: #e8f0fe;
@@ -43,15 +42,15 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       background: #f8f9fa;
       padding: 14px;
       border-radius: 10px;
     }
-    .input-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .input-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     input[type="text"] {
       flex: 1;
-      min-width: 180px;
+      min-width: 160px;
       padding: 10px 12px;
       border: 1px solid #ddd;
       border-radius: 8px;
@@ -75,6 +74,23 @@
       font-weight: bold;
       cursor: pointer;
     }
+    button.sub-btn {
+      background: #fff;
+      color: #1a73e8;
+      border: 1px solid #1a73e8;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .custom-cat-box {
+      display: none;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed #ddd;
+    }
+    .custom-cat-box.open { display: flex; flex-wrap: wrap; }
     .controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .search-box {
       flex: 1;
@@ -92,7 +108,7 @@
       border-bottom: 1px solid #eee;
       padding-bottom: 12px;
     }
-    .tab-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .filter-btn {
       background: #fff;
       border: 1px solid #ddd;
@@ -116,11 +132,12 @@
       padding: 12px 14px;
       border: 1px solid #eee;
       border-radius: 10px;
+      gap: 8px;
     }
     .todo-item.done { background: #fafafa; opacity: 0.65; }
     .todo-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
     input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
-    .todo-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .todo-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
     .todo-text { font-size: 15px; word-break: break-word; }
     .todo-item.done .todo-text { text-decoration: line-through; color: #888; }
     .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11px; color: #666; }
@@ -130,17 +147,32 @@
     .tag.low { background: #e6f4ea; color: #137333; }
     .cat-tag { background: #eef2ff; color: #3b5bdb; padding: 2px 7px; border-radius: 4px; }
     .overdue { color: #d93025; font-weight: bold; }
+    .actions { display: flex; align-items: center; gap: 4px; }
+    .edit-btn {
+      background: #f1f3f4;
+      border: none;
+      color: #444;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
     .del-btn { background: none; border: none; color: #999; font-size: 18px; cursor: pointer; padding: 4px 8px; }
     .empty { text-align: center; color: #999; padding: 30px 0; font-size: 14px; }
+
+    /* 編集エリア（リスト内インライン編集） */
+    .edit-form { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+    .edit-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .save-btn { background: #137333; color: #fff; border: none; padding: 6px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: bold; }
+    .cancel-btn { background: #eee; color: #333; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>
-      <span>ToDoリスト v4</span>
+      <span>ToDoリスト</span>
       <span class="count-badge" id="count-badge">残り 0 件</span>
     </h1>
-    <div class="js-status" id="js-status">JavaScript読み込み待機中...</div>
 
     <div class="input-group">
       <div class="input-row">
@@ -148,19 +180,20 @@
         <button type="button" id="add-btn" class="add-btn">追加</button>
       </div>
       <div class="input-row">
-        <select id="category-input">
-          <option value="仕事">カテゴリ: 仕事</option>
-          <option value="個人">カテゴリ: 個人</option>
-          <option value="勉強">カテゴリ: 勉強</option>
-          <option value="買い物">カテゴリ: 買い物</option>
-          <option value="その他">カテゴリ: その他</option>
-        </select>
+        <select id="category-input"></select>
         <select id="priority-input">
           <option value="mid">優先度: 中</option>
           <option value="high">優先度: 高</option>
           <option value="low">優先度: 低</option>
         </select>
         <input type="date" id="date-input" title="期限日">
+        <button type="button" id="toggle-cat-btn" class="sub-btn">＋カテゴリ管理</button>
+      </div>
+      <!-- カスタムカテゴリ追加・削除パネル -->
+      <div class="custom-cat-box" id="custom-cat-box">
+        <input type="text" id="new-cat-input" placeholder="新しいカテゴリ名（例: バイト）" style="padding: 6px 10px; font-size: 12px;">
+        <button type="button" id="add-cat-btn" class="add-btn" style="padding: 6px 12px; font-size: 12px;">カテゴリ追加</button>
+        <button type="button" id="del-cat-btn" class="cancel-btn" style="color: #d93025;">選択中を削除</button>
       </div>
     </div>
 
@@ -179,14 +212,7 @@
         <button type="button" class="filter-btn" data-status="active">未完了</button>
         <button type="button" class="filter-btn" data-status="done">完了済み</button>
       </div>
-      <div class="tab-row" id="cat-tabs">
-        <button type="button" class="filter-btn active" data-cat="all">全カテゴリ</button>
-        <button type="button" class="filter-btn" data-cat="仕事">仕事</button>
-        <button type="button" class="filter-btn" data-cat="個人">個人</button>
-        <button type="button" class="filter-btn" data-cat="勉強">勉強</button>
-        <button type="button" class="filter-btn" data-cat="買い物">買い物</button>
-        <button type="button" class="filter-btn" data-cat="その他">その他</button>
-      </div>
+      <div class="tab-row" id="cat-tabs"></div>
     </div>
 
     <ul class="todo-list" id="todo-list"></ul>
